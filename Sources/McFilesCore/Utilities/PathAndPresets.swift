@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import Foundation
 
-/// Default keyboard presets so Windows switchers and Mac natives both feel at home.
+/// Default keyboard presets so users get Windows Explorer layout with native Mac shortcuts
+/// by default, plus an optional classic Windows shortcut preset.
 public enum KeybindingPreset: String, Sendable, Codable, CaseIterable {
-    /// Default: F2 Rename, Return Open, Cmd+X/C/V real move, Delete Trash, F5 Refresh.
+    /// Default: Native macOS shortcuts (Return Rename, ⌘O Open, ⌘⌫ Trash, ⌘R Refresh)
+    /// plus real ⌘X / ⌘V Cut & Paste (ghosted items) inside a Windows Explorer layout.
+    case macNative
+    /// Optional: Classic Windows Explorer keys (F2 Rename, Return Open, Delete Trash, F5 Refresh).
     case windowsExplorer
-    /// Familiar Finder defaults: Return Rename, Cmd+O Open, Cmd+Delete Trash.
-    case macFinder
 }
 
 /// View layout options shared by macOS and iOS/iPadOS.

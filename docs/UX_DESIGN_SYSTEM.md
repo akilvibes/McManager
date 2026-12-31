@@ -99,28 +99,30 @@ Splits the central file area cleanly 50/50 with a draggable divider. The **activ
 
 ---
 
-## 4. Keyboard Shortcut Matrix (Windows Preset vs macOS Preset)
+## 4. Keyboard Shortcut Matrix (**Native macOS Default** vs Optional Windows Preset)
 
-| Action | **McFiles Default (Windows Explorer Preset)** | macOS Finder Preset | Legacy Finder Behavior |
+> Visual layout, menus, toolbar, Omnibar, folder-first sorting, and real Cut/Paste **replicate Windows File Explorer**. Default keyboard shortcuts stay **native to macOS** (upgrading Finder with true `⌘X`/`⌘V` move and `⌘L` Omnibar).
+
+| Action | **McFiles Default (Native macOS)** | Optional Windows Preset | Legacy Finder Behavior |
 | :--- | :--- | :--- | :--- |
-| **Open selected item** | `Return` / `Enter` | `⌘O` / `⌘↓` | `⌘O` (Return renames!) |
-| **Rename selected item** | **`F2`** *(configurable)* | `Return` | `Return` |
-| **Focus Address Bar (Omnibar)** | `⌘L` / `Alt+D` / `⌘⇧G` | `⌘⇧G` / `⌘L` | `⌘⇧G` only (modal) |
-| **Cut files (real move)** | `⌘X` *(ghosts items)* | `⌘X` *(or `⌘C` + `⌥⌘V`)* | Not supported! |
-| **Copy / Paste** | `⌘C` / `⌘V` | `⌘C` / `⌘V` | `⌘C` / `⌘V` |
-| **Undo / Redo** | `⌘Z` / `⌘⇧Z` | `⌘Z` / `⌘⇧Z` | Limited `⌘Z` |
-| **Move to Trash** | `Delete` / `⌘Delete` | `⌘Delete` | `⌘Delete` |
-| **Permanent Delete (with confirm)** | `⇧Delete` | `⌥⌘Delete` | `⌥⌘Delete` |
-| **New Folder / New File** | `⌘⇧N` / `⌘⌥N` | `⌘⇧N` / `⌘⌥N` | `⌘⇧N` only |
-| **Back / Forward / Up** | `⌘[` / `⌘]` / `⌘↑` *(also `Alt+←/→/↑`)* | `⌘[` / `⌘]` / `⌘↑` | `⌘[` / `⌘]` / `⌘↑` |
-| **Refresh Directory** | `F5` / `⌘R` | `⌘R` | None |
-| **Quick Look Preview** | `Space` | `Space` | `Space` |
-| **Toggle Preview Pane** | `⌘P` | `⌥⌘P` | `⇧⌘P` |
-| **Toggle Dual-Pane** | `⌘⇧D` / `F3` | `⌘⇧D` | Not supported! |
-| **Command Palette** | `⌘⇧P` / `⌘K` | `⌘⇧P` / `⌘K` | Not supported! |
-| **Search / Filter** | `⌘F` | `⌘F` | `⌘F` |
-| **Show / Hide Hidden Files** | `⌘⇧.` | `⌘⇧.` | `⌘⇧.` |
-| **Properties / Get Info** | `Alt+Return` / `⌘I` | `⌘I` | `⌘I` |
-| **New Tab / Close Tab / Reopen** | `⌘T` / `⌘W` / `⌘⇧T` | `⌘T` / `⌘W` / `⌘⇧T` | `⌘T` / `⌘W` |
-| **Copy POSIX Path** | `⌘⇧C` | `⌥⌘C` | `⌥⌘C` |
-| **Open in Terminal** | `⌘⇧'` | `⌘⇧'` | Not built in |
+| **Rename selected item** | **`Return`** | `F2` | `Return` |
+| **Open selected item** | **`⌘O` / `⌘↓`** | `Return` / `Enter` | `⌘O` |
+| **Focus Address Bar (Omnibar)** | **`⌘L` / `⌘⇧G`** | `Alt+D` / `⌘L` | `⌘⇧G` only (modal) |
+| **Cut files (real move)** | **`⌘X`** *(ghosts items!)* | `⌘X` *(ghosts items!)* | Not supported! |
+| **Copy / Paste** | **`⌘C` / `⌘V`** | `⌘C` / `⌘V` | `⌘C` / `⌘V` |
+| **Undo / Redo** | **`⌘Z` / `⌘⇧Z`** | `⌘Z` / `⌘⇧Z` | Limited `⌘Z` |
+| **Move to Trash** | **`⌘Delete`** | `Delete` | `⌘Delete` |
+| **Permanent Delete (with confirm)** | **`⌥⌘Delete`** | `⇧Delete` | `⌥⌘Delete` |
+| **New Folder / New File** | **`⌘⇧N` / `⌘⌥N`** | `⌘⇧N` / `⌘⌥N` | `⌘⇧N` only |
+| **Back / Forward / Up** | **`⌘[` / `⌘]` / `⌘↑`** | `Alt+←` / `Alt+→` / `Alt+↑` | `⌘[` / `⌘]` / `⌘↑` |
+| **Refresh Directory** | **`⌘R`** | `F5` | None |
+| **Quick Look Preview** | **`Space`** | `Space` | `Space` |
+| **Toggle Preview Pane** | **`⌥⌘P`** *(or `⌘P`)* | `Alt+P` / `⌘P` | `⇧⌘P` |
+| **Toggle Dual-Pane** | **`⌘⇧D`** | `F3` / `⌘⇧D` | Not supported! |
+| **Command Palette** | **`⌘⇧P` / `⌘K`** | `⌘⇧P` / `⌘K` | Not supported! |
+| **Search / Filter** | **`⌘F`** | `⌘F` | `⌘F` |
+| **Show / Hide Hidden Files** | **`⌘⇧.`** | `⌘⇧.` | `⌘⇧.` |
+| **Properties / Get Info** | **`⌘I`** | `Alt+Return` / `⌘I` | `⌘I` |
+| **New Tab / Close Tab / Reopen** | **`⌘T` / `⌘W` / `⌘⇧T`** | `⌘T` / `⌘W` / `⌘⇧T` | `⌘T` / `⌘W` |
+| **Copy POSIX Path** | **`⌥⌘C`** | `⌘⇧C` | `⌥⌘C` |
+| **Open in Terminal** | **`⌘⇧'`** | `⌘⇧'` | Not built in |

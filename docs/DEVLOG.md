@@ -63,8 +63,11 @@
   - **Free macOS CI & releases:** GitHub Actions `macos-15` (free for public OSS repos) + ad-hoc signing + transparent Gatekeeper open instructions.
 - Added [`docs/ZERO_COST_GUIDE.md`](ZERO_COST_GUIDE.md) and **`ADR-010`** in [`docs/DECISIONS.md`](DECISIONS.md).
 
+## 2026-12-31 — Entry 005: Explorer UX + Native macOS Shortcuts Locked In
+- User confirmed: **replicate Windows File Explorer UX & feature level**, while keeping **keyboard shortcuts native to macOS**.
+- Updated `PathAndPresets.swift` (`KeybindingPreset.macNative` default, `.windowsExplorer` optional), `McFilesShellView.swift`, `ADR-005`, `docs/UX_DESIGN_SYSTEM.md`, and `docs/SPEC.md` (`NAV-09` + §12).
+
 ### Open Decisions Pending User Input
 1. Grant **Contents: Read & write** access on `akilvibes/McManager` to the connected GitHub integration (or push locally from `/home/antigravity/McFiles` via `git push -u origin main`).
 2. Confirm whether `akilvibes/McManager` will stay **private** or go **public** (public unlocks free unlimited GitHub Actions `macos-15` CI builds!).
 3. Confirm final license (`MIT + isolated GPL helper` vs `GPL-3.0-or-later`).
-4. Confirm Windows Explorer keyboard preset as default (`F2` rename, `Enter` open).

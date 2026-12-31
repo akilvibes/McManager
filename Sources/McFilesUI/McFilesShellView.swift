@@ -17,7 +17,7 @@ public struct McFilesShellView: View {
     @State private var filterText = ""
     @State private var viewMode: FileViewMode = .details
     @State private var isDualPaneEnabled = false
-    @State private var keybindingPreset: KeybindingPreset = .windowsExplorer
+    @State private var keybindingPreset: KeybindingPreset = .macNative
 
     public init() {}
 
@@ -91,7 +91,7 @@ public struct McFilesShellView: View {
                 .foregroundStyle(.secondary)
             Text("McFiles Scaffold Ready")
                 .font(.title3.weight(.semibold))
-            Text("Preset: \(keybindingPreset == .windowsExplorer ? "Windows Explorer (F2 rename, Enter open)" : "macOS Finder")")
+            Text("UX: Windows File Explorer · Shortcuts: \(keybindingPreset == .macNative ? "Native macOS (Return rename, ⌘O open, ⌘X/V cut)" : "Windows Explorer (F2 rename, Return open)")")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Text("Next: wire LocalFileSystemProvider, NSTableView Details grid, Drive Doctor, and TransferEngine on macOS/Xcode.")

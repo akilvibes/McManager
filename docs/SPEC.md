@@ -123,7 +123,7 @@ Priority tiers: **`P0` = MVP (v0.5)** · **`P1` = v1.0 Public Launch** · **`P2`
 | NAV-06 | **Folder-First & Natural Sorting** | P0 | Folders always stay grouped above files (toggleable in Settings). Natural numeric sorting (`Episode 2` before `Episode 10`). Stable tie-breaking by name. Per-folder sort & view memory. |
 | NAV-07 | **Tabs & Session Restore** | P0 | Multi-tab browsing (`⌘T`, `⌘W`, `⌘⇧T` reopen closed tab), drag tab out to new window, drag files onto tab title to switch/drop, middle-click folder opens in new tab. Restore previous session on relaunch (configurable). |
 | NAV-08 | **Status Bar** | P0 | Live item count, selected count & computed total size, current volume free/total capacity, **Filesystem Pill** (clickable → opens Drive Doctor / mount details), active transfer indicator pill. |
-| NAV-09 | **Keybinding Presets** | P0 | Ships with **Windows Explorer Preset (default)**: `F2` Rename, `Enter` Open, `⌘X/C/V` Cut/Copy/Paste, `Delete` Trash, `⇧Delete` Permanent Delete, `F5` Refresh, `⌘L` / `Alt+D` Address bar, `Ctrl+Tab` Switch tab. Also includes **macOS Finder Preset** (`Enter` Rename, `⌘O` Open, `⌘⌫` Trash) + full custom remapping (`P1`). |
+| NAV-09 | **Keybinding Presets** | P0 | Visual layout & features replicate **Windows File Explorer**. Default shortcuts stay **Native macOS**: `Return` Rename, `⌘O`/`⌘↓` Open, `⌘X/C/V` real Cut/Copy/Paste (ghosted!), `⌘⌫` Trash, `⌥⌘⌫` Permanent Delete, `⌘R` Refresh, `⌘L`/`⌘⇧G` Omnibar, `Space` Quick Look. Optional 1-click **Windows Explorer Preset** (`F2` Rename, `Return` Open, `Delete` Trash, `F5` Refresh) + custom remapping (`P1`). |
 | NAV-10 | **Context Menu** | P0 | Clean, fast right-click menu: Open, Open With, Open in New Tab, Quick Look, Cut/Copy/Paste, Rename, Duplicate, Move to Trash / Delete Permanently, Copy Path (POSIX / Windows-style / URL), Open in Terminal, Compress to ZIP, Properties / Get Info, Calculate Folder Size, Pin to Quick Access, Share, Checksum (`P1`). macOS Share/Services submenu preserved. |
 | NAV-11 | **Keyboard Type-Ahead** | P0 | Typing letters immediately jumps to matching item in active pane (no accidental shortcut hijack). Supports multi-char buffer resetting after 800 ms. |
 | NAV-12 | **Single/Double Click Mode** | P1 | Toggle in Settings between classic double-click to open and single-click (Windows accessibility option). |
@@ -289,8 +289,8 @@ Core domain structs live in `Sources/McFilesCore/Models/` and are all `Sendable`
 
 1. **License Finalization:** Confirm **MIT (Core/UI) + isolated helper process for any GPL driver** (recommended for App Store compatibility & broad contribution; documented in [ADR-002](DECISIONS.md)) vs **GPL-3.0-or-later** for the entire repo.
 2. **Repository Name & Bundle ID:** Repository confirmed as `akilvibes/McManager` (app name: **McFiles**). Confirm reverse-DNS bundle identifier (placeholder: `io.mcfiles.app`).
-3. **Apple Developer Account for FSKit:** Remember `com.apple.developer.fskit.fsmodule` requires a paid Apple Developer account + provisioning profile for real hardware NTFS mounting. Do you plan to sign official builds with your Developer ID?
-4. **Default Keyboard Preset:** Confirm **Windows Explorer (`F2` rename, `Enter` open)** as default, with macOS Finder preset one click away.
+3. **Apple Developer Account / Budget:** Confirmed **\$0 budget** — full zero-cost strategy locked in [`docs/ZERO_COST_GUIDE.md`](ZERO_COST_GUIDE.md) and [`ADR-010`](DECISIONS.md).
+4. **Default UX & Keyboard Preset:** Confirmed — **Windows File Explorer UX & feature parity** with **Native macOS keyboard shortcuts** default (`Return` rename, `⌘O` open, `⌘X/V` real cut/paste, `⌘⌫` Trash, `⌘R` refresh), plus optional Windows preset (`F2` / `Return` open).
 5. **Minimum macOS Version:** Confirm **macOS 14 Sonoma** baseline (enables SwiftUI `@Observable`, modern APIs) with FSKit NTFS RW gated behind `#available(macOS 26, *)`.
 
 ---

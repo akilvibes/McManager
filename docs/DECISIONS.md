@@ -29,11 +29,11 @@ All major architectural, legal, and UX decisions for **McFiles** are logged here
 - **Decision:** All Drive Doctor probes open devices strictly `O_RDONLY` (max 128 KB magic-byte read) and use dry-run flags (`fsck_exfat -n`). Destructive operations (repair, format/convert) require explicit user action, a backup reminder, and typed volume-name confirmation for erase.
 - **Consequences:** Zero accidental data loss during diagnostics; slightly more UI steps before formatting (intentional safety friction).
 
-### ADR-005: Windows File Explorer Keybindings & Habits as Default (with Mac Preset)
-- **Status:** Accepted (2026-12-31)
-- **Context:** Target users specifically request Windows File Explorer simplicity on macOS (`F2` rename, `Enter` open, true `⌘X`/`⌘V` cut/paste, folder-first sorting, editable address bar).
-- **Decision:** Default to the **Windows Explorer Preset** (`F2` rename, `Return` open, folders first, natural sort, ghosted `⌘X` cut), while shipping a one-click **macOS Finder Preset** in Preferences and Onboarding.
-- **Consequences:** Immediate delight for Windows switchers; zero alienation for native Mac users.
+### ADR-005: Windows File Explorer UX & Features, Native macOS Shortcuts Default
+- **Status:** Accepted & Revised (2026-12-31)
+- **Context:** User confirmed wanting **Windows File Explorer UX and feature parity** (Omnibar, Command Toolbar, Quick Access + folder tree, Details view, Preview Pane, Status Bar, folder-first sorting, real ghosted `⌘X`/`⌘V`), paired with **native macOS keyboard shortcuts** instead of forcing Windows `F2`/`Alt` muscle memory.
+- **Decision:** Default to **Explorer layout/behavior + Native macOS Shortcut Preset** (`Return` rename, `⌘O`/`⌘↓` open, `⌘X`/`⌘C`/`⌘V` real cut/copy/paste, `⌘⌫` Trash, `⌥⌘⌫` permanent delete, `⌘R` refresh, `⌘I` Get Info, `⌘L`/`⌘⇧G` Omnibar, `Space` Quick Look). Keep the **Windows Explorer Shortcut Preset** (`F2`, `Return` open, `F5`, `Delete`) as a one-click option in Settings.
+- **Consequences:** Best of both worlds—visual clarity & feature completeness of Windows Explorer with natural macOS keyboard ergonomics.
 
 ### ADR-006: Honest iOS External Storage via Zero-Config Mac Companion Bridge
 - **Status:** Accepted (2026-12-31)
