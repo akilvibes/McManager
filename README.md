@@ -19,6 +19,7 @@ Start here before writing code:
 - **[`docs/SPEC.md`](docs/SPEC.md)** — Master Product & Engineering Specification
 - **[`docs/COMPETITIVE_ANALYSIS.md`](docs/COMPETITIVE_ANALYSIS.md)** — Open-source file managers compared (pros, cons, how McFiles solves every gap)
 - **[`docs/FILESYSTEM_AND_DRIVE_DOCTOR.md`](docs/FILESYSTEM_AND_DRIVE_DOCTOR.md)** — NTFS FSKit engine, SSD unreadable diagnostics, magic-byte table, Format Advisor & iOS Companion Bridge
+- **[`docs/ZERO_COST_GUIDE.md`](docs/ZERO_COST_GUIDE.md)** — **\$0 Forever Strategy** (NTFS RW, builds, Gatekeeper & iPhone access with zero paid Apple Developer account)
 - **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — Module graph, Swift 6 concurrency, hybrid SwiftUI + AppKit/UIKit, entitlements
 - **[`docs/UX_DESIGN_SYSTEM.md`](docs/UX_DESIGN_SYSTEM.md)** — Wireframes (macOS, iPhone, iPad) & Windows vs Finder keyboard shortcut matrix
 - **[`docs/VIBE_CODING_PROMPTS.md`](docs/VIBE_CODING_PROMPTS.md)** — Copy-pasteable milestone prompts for AI coding sessions

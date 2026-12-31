@@ -44,9 +44,27 @@
 - **Push status:** Both `gh api repos/akilvibes/McManager/contents` and `git ls-remote` returned HTTP **403** (`Resource not accessible by integration` / `Write access to repository not granted`).
 - Initialized local Git repo on branch `main` with `origin` pointed at `https://github.com/akilvibes/McManager.git` and created initial commit so it is ready to push immediately once write permission is granted.
 
+## 2026-12-31 — Entry 003: Repo Reconnect Check & Decision Update
+- User confirmed `akilvibes/McManager` is fine as the repository name.
+- Rechecked GitHub access:
+  - `gh auth status` reports logged in as `akilvibes` via `GH_TOKEN`.
+  - `gh api repos/akilvibes/McManager` returns metadata (`private: true`, owner role visible).
+  - `gh api repos/akilvibes/McManager/contents` still returns **HTTP 403** (`Resource not accessible by integration`).
+  - `git ls-remote origin` still returns **HTTP 403** (`Write access to repository not granted`).
+- Credential helpers checked in `/etc/gitconfig` and `~/.gitconfig`; both are configured properly. Issue is GitHub App / token repository **Contents** permission scoping on `akilvibes/McManager`.
+
+## 2026-12-31 — Entry 004: Zero-Cost (\$0 Forever) Workaround Strategy
+- User confirmed zero budget for paid Apple Developer Program (\$99/yr) or paid drivers.
+- Verified late-2026 options:
+  - **Free pre-signed FSKit driver:** NTFSTool free Mac App Store edition (macOS 15.6+, zero kext, no subscription) — McFiles auto-detects and cooperates seamlessly.
+  - **`macFUSE 5.3.x` FSKit backend caveat:** Confirmed open regression (`macfuse#1192`: `fskitd` fails to report `macfuse-local` on macOS 26.6.2 / 27 beta 6) — kept strictly opt-in fallback, NOT default.
+  - **Standalone zero-cert engine:** Designed `DirectNTFSProvider` (out-of-process user-space `ntfs-3g`/`libntfs-3g` helper inside McFiles — zero FSKit cert, zero kext, zero SIP changes).
+  - **Zero-expiry iOS access:** Added Local Web Explorer **PWA** served by McFiles Mac Companion over LAN + native SMB guidance (no 7-day sideload expiry!), plus optional free personal Apple ID / **SideStore** native iOS app install.
+  - **Free macOS CI & releases:** GitHub Actions `macos-15` (free for public OSS repos) + ad-hoc signing + transparent Gatekeeper open instructions.
+- Added [`docs/ZERO_COST_GUIDE.md`](ZERO_COST_GUIDE.md) and **`ADR-010`** in [`docs/DECISIONS.md`](DECISIONS.md).
+
 ### Open Decisions Pending User Input
-1. Grant the integration write access to `akilvibes/McManager` (or reconnect GitHub scoped to that repo) so the local `main` branch can be pushed.
-2. Confirm final project name (**McFiles** vs **McManager**) and reverse-DNS bundle ID (`io.mcfiles.app` placeholder).
-3. Finalize license (`MIT + isolated GPL helper` vs `GPL-3.0-or-later`).
-4. Confirm Apple Developer ID plan for FSKit signing & macOS notarization.
-5. Confirm Windows Explorer keyboard preset as default (`F2` rename, `Enter` open).
+1. Grant **Contents: Read & write** access on `akilvibes/McManager` to the connected GitHub integration (or push locally from `/home/antigravity/McFiles` via `git push -u origin main`).
+2. Confirm whether `akilvibes/McManager` will stay **private** or go **public** (public unlocks free unlimited GitHub Actions `macos-15` CI builds!).
+3. Confirm final license (`MIT + isolated GPL helper` vs `GPL-3.0-or-later`).
+4. Confirm Windows Explorer keyboard preset as default (`F2` rename, `Enter` open).

@@ -288,7 +288,7 @@ Core domain structs live in `Sources/McFilesCore/Models/` and are all `Sendable`
 ## 12. Open Questions & Decisions Needed
 
 1. **License Finalization:** Confirm **MIT (Core/UI) + isolated helper process for any GPL driver** (recommended for App Store compatibility & broad contribution; documented in [ADR-002](DECISIONS.md)) vs **GPL-3.0-or-later** for the entire repo.
-2. **Repository Name & Bundle ID:** Confirm GitHub slug (e.g., `github.com/<you>/McFiles`) and reverse-DNS bundle identifier (e.g., `io.mcfiles.app`).
+2. **Repository Name & Bundle ID:** Repository confirmed as `akilvibes/McManager` (app name: **McFiles**). Confirm reverse-DNS bundle identifier (placeholder: `io.mcfiles.app`).
 3. **Apple Developer Account for FSKit:** Remember `com.apple.developer.fskit.fsmodule` requires a paid Apple Developer account + provisioning profile for real hardware NTFS mounting. Do you plan to sign official builds with your Developer ID?
 4. **Default Keyboard Preset:** Confirm **Windows Explorer (`F2` rename, `Enter` open)** as default, with macOS Finder preset one click away.
 5. **Minimum macOS Version:** Confirm **macOS 14 Sonoma** baseline (enables SwiftUI `@Observable`, modern APIs) with FSKit NTFS RW gated behind `#available(macOS 26, *)`.

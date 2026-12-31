@@ -58,3 +58,12 @@ All major architectural, legal, and UX decisions for **McFiles** are logged here
 - **Context:** Privacy-conscious open-source users distrust file managers with background telemetry, cloud accounts, or opaque indexing daemons.
 - **Decision:** Ship zero analytics SDKs, zero accounts, and zero outbound network calls except user-initiated remote connections and opt-in GitHub release checks.
 - **Consequences:** Maximum trust, clean App Store privacy nutrition label ("Data Not Collected").
+
+### ADR-010: \$0 Forever Strategy (Zero Paid Apple Developer Account Required)
+- **Status:** Accepted (2026-12-31)
+- **Context:** Project owner confirmed zero budget (*"I can't spend a penny"*). Paid Apple Developer Program (\$99/yr) is required for self-signing `com.apple.developer.fskit.fsmodule`, notarizing `.dmg` builds, and App Store/TestFlight distribution.
+- **Decision:** Prioritize **100% free (\$0)** paths as first-class defaults (full matrix in [`docs/ZERO_COST_GUIDE.md`](ZERO_COST_GUIDE.md)):
+  1. **NTFS RW on macOS:** Coexist seamlessly with free pre-signed FSKit drivers (e.g., NTFSTool free Mac App Store edition), build an optional standalone **`DirectNTFSProvider`** (separate-process user-space `ntfs-3g`/`libntfs-3g` helper inside McFiles — no FSKit cert, no kext, no SIP downgrade!), and keep the **Copy-Off & Convert to exFAT Wizard**. Avoid `macFUSE` FSKit backend as default due to open macOS 26.6+/27 regressions (`macfuse#1192`).
+  2. **macOS Builds & Distribution:** Use ad-hoc signing (`codesign --sign -`), free GitHub Actions `macos-15` runners (public repo), and clear transparent first-launch instructions (`Privacy & Security → Open Anyway` / `xattr -cr`).
+  3. **iPhone/iPad Access:** Add a built-in **zero-expiry Local Web Explorer PWA** (`http://<mac>.local:8765`, QR code pairing) to the McFiles Mac Companion so iPhones browse NTFS/ext4 drives in Safari (*Add to Home Screen*) with **zero sideloading**, alongside optional free personal-Apple-ID / **SideStore** native iOS installs.
+- **Consequences:** Ships a fully working, open-source, community-usable product at **\$0/year forever**; paid Apple Developer signing remains a purely optional future upgrade if community sponsors want notarized DMGs or App Store listings.
