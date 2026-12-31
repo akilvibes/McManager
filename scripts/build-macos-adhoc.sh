@@ -5,7 +5,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
-APP_NAME="McFiles"
+APP_NAME="McManager"
 VERSION="${1:-0.1.0}"
 
 cd "${ROOT_DIR}"
@@ -38,7 +38,7 @@ xcodebuild \
   AD_HOC_CODE_SIGNING_ALLOWED=YES \
   build
 
-APP_PATH="${BUILD_DIR}/DerivedData/Build/Products/Release/McFilesMac.app"
+APP_PATH="${BUILD_DIR}/DerivedData/Build/Products/Release/McManager.app"
 if [[ ! -d "${APP_PATH}" ]]; then
   APP_PATH="$(find "${BUILD_DIR}/DerivedData/Build/Products/Release" -maxdepth 2 -name '*.app' | head -n 1)"
 fi

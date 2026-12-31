@@ -277,7 +277,7 @@ public struct CompanionRequestContext: Sendable {
     public let roots: [CompanionSharedRoot]
     public let hostName: String
 
-    public init(pairingToken: String, roots: [CompanionSharedRoot], hostName: String = "McFiles Mac") {
+    public init(pairingToken: String, roots: [CompanionSharedRoot], hostName: String = "McManager Mac") {
         self.pairingToken = pairingToken
         self.roots = roots
         self.hostName = hostName

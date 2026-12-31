@@ -11,7 +11,7 @@ struct McFilesMacApp: App {
     @State private var diskMonitor = DiskMonitor()
 
     var body: some Scene {
-        WindowGroup("McFiles") {
+        WindowGroup("McManager") {
             McFilesShellView(store: store)
                 .frame(minWidth: 880, minHeight: 540)
                 .onAppear {

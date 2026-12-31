@@ -29,8 +29,8 @@ public enum LocalWebPWAAssets {
     /// Web App Manifest for standalone Home Screen installation on iOS and Android.
     public static let manifestJSON: String = #"""
     {
-      "name": "McFiles Web Explorer",
-      "short_name": "McFiles",
+      "name": "McManager Web Explorer",
+      "short_name": "McManager",
       "description": "Zero-expiry local wireless file explorer for your Mac's drives.",
       "start_url": "/",
       "scope": "/",
@@ -59,9 +59,9 @@ public enum LocalWebPWAAssets {
       <meta name="theme-color" content="#2563eb">
       <meta name="apple-mobile-web-app-capable" content="yes">
       <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-      <meta name="apple-mobile-web-app-title" content="McFiles">
+      <meta name="apple-mobile-web-app-title" content="McManager">
       <meta name="referrer" content="no-referrer">
-      <title>McFiles Web Explorer</title>
+      <title>McManager Web Explorer</title>
       <link rel="manifest" href="/manifest.webmanifest">
       <link rel="icon" type="image/svg+xml" href="/icon.svg">
       <link rel="apple-touch-icon" href="/icon.svg">
@@ -779,11 +779,11 @@ public enum LocalWebPWAAssets {
       <section id="pair-view" class="pair-wrap hidden">
         <div class="pair-card">
           <div class="brand">
-            <img src="/icon.svg" alt="McFiles">
-            <span>McFiles Web Explorer</span>
+            <img src="/icon.svg" alt="McManager">
+            <span>McManager Web Explorer</span>
           </div>
           <h1>Pair with Your Mac</h1>
-          <p>Scan the QR code shown in McFiles on your Mac, or paste the pairing token below to browse and stream your drives over local Wi-Fi.</p>
+          <p>Scan the QR code shown in McManager on your Mac, or paste the pairing token below to browse and stream your drives over local Wi-Fi.</p>
           <div id="pair-error" class="error-banner hidden"></div>
           <form id="pair-form" style="display:flex;flex-direction:column;gap:10px;">
             <input id="pair-token-input" class="pair-input" type="password" autocomplete="off" placeholder="Paste 64-character pairing token" required>
@@ -798,8 +798,8 @@ public enum LocalWebPWAAssets {
         <header class="topbar">
           <div class="topbar-row">
             <div class="brand">
-              <img src="/icon.svg" alt="McFiles">
-              <span id="host-title">McFiles</span>
+              <img src="/icon.svg" alt="McManager">
+              <span id="host-title">McManager</span>
             </div>
             <div class="spacer"></div>
             <button id="theme-btn" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle theme">Theme</button>

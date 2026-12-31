@@ -135,7 +135,7 @@ public struct SidebarView: View {
                     store.showCompanionPairing = true
                 } label: {
                     HStack {
-                        Label("McFiles Mac Bridge", systemImage: "iphone.radiowaves.left.and.right")
+                        Label("McManager Mac Bridge", systemImage: "iphone.radiowaves.left.and.right")
                         Spacer()
                         if store.companion.isRunning {
                             FilesystemBadge(label: "Live", tone: .positive)
@@ -196,7 +196,7 @@ public struct SidebarView: View {
             #endif
         }
         .listStyle(.sidebar)
-        .navigationTitle("McFiles")
+        .navigationTitle("McManager")
     }
 
     private var homeRow: some View {

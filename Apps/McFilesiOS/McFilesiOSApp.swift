@@ -13,7 +13,7 @@ struct McFilesiOSApp: App {
     @State private var store = ExplorerStore()
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("McManager") {
             McFilesShellView(store: store)
                 .sheet(item: quickLookBinding) { item in
                     NavigationStack {

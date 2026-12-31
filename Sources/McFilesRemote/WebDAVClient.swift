@@ -270,7 +270,7 @@ public actor WebDAVClient: FileSystemProvider {
     private func makeRequest(url: URL, method: String) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: requestTimeout)
         request.httpMethod = method
-        request.setValue("McFiles/1.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("McManager/1.0", forHTTPHeaderField: "User-Agent")
         if let username, !username.isEmpty {
             let header = Self.basicAuthHeader(username: username, password: password ?? "")
             request.setValue(header, forHTTPHeaderField: "Authorization")

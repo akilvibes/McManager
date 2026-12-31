@@ -301,7 +301,7 @@ public struct McFilesShellView: View {
                 Text("\(volume.name) — \(report.headline)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
-                Text(report.doNotInitializeWarning ? "Do NOT click Initialize or Erase. Inspect safely first." : "McFiles kept this drive safe.")
+                Text(report.doNotInitializeWarning ? "Do NOT click Initialize or Erase. Inspect safely first." : "McManager kept this drive safe.")
                     .font(.caption2)
                     .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
             }

@@ -150,7 +150,7 @@ public struct MTPDevicesSheet: View {
                     }
                 }
 
-                Text("McFiles never terminates processes automatically. Quit conflicting apps above or review and run any command yourself in Terminal.")
+                Text("McManager never terminates processes automatically. Quit conflicting apps above or review and run any command yourself in Terminal.")
                     .font(.caption2)
                     .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
             }

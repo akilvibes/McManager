@@ -33,6 +33,7 @@ targets:
       - path: Apps/McFilesMac
     settings:
       base:
+        PRODUCT_NAME: McManager
         PRODUCT_BUNDLE_IDENTIFIER: io.mcfiles.app
         INFOPLIST_FILE: Apps/McFilesMac/Info.plist
         CODE_SIGN_ENTITLEMENTS: Apps/McFilesMac/McFilesMac.entitlements
@@ -68,6 +69,7 @@ targets:
       - path: Apps/McFilesiOS
     settings:
       base:
+        PRODUCT_NAME: McManager
         PRODUCT_BUNDLE_IDENTIFIER: io.mcfiles.ios
         INFOPLIST_FILE: Apps/McFilesiOS/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

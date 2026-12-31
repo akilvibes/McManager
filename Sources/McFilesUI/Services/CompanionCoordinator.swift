@@ -69,7 +69,7 @@ public final class CompanionCoordinator {
             : (Self.detectLocalLANAddress() ?? ProcessInfo.processInfo.hostName)
         let resolvedName = deviceName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalDeviceName = (resolvedName?.isEmpty == false)
-            ? resolvedName ?? "McFiles Mac"
+            ? resolvedName ?? "McManager Mac"
             : ProcessInfo.processInfo.hostName
 
         let config = CompanionServerConfiguration(

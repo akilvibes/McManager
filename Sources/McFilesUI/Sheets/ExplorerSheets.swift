@@ -430,7 +430,7 @@ public struct CopyOffConvertWizardSheet: View {
             }
         case 2:
             VStack(alignment: .leading, spacing: 12) {
-                Text("McFiles recommends verifying file counts and SHA-256 checksums before clearing the source drive.")
+                Text("McManager recommends verifying file counts and SHA-256 checksums before clearing the source drive.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Toggle("I have verified my backup is readable and complete.", isOn: $checksumVerified)

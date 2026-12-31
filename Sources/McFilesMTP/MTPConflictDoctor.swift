@@ -248,7 +248,7 @@ public enum MTPConflictDoctor: Sendable {
 
         case .helperNotInstalled:
             return [
-                "McFiles keeps its native Swift UI lightweight ($0, zero Electron) by isolating MTP in a small external helper binary.",
+                "McManager keeps its native Swift UI lightweight ($0, zero Electron) by isolating MTP in a small external helper binary.",
                 "Install the open-source go-mtpx / Kalam MTP helper binary into /opt/homebrew/bin/go-mtpx or configure its path in McFiles settings.",
                 "Optional $0 alternative: install Android Platform Tools (`brew install android-platform-tools`) and switch to ADB mode (USB or Wi-Fi) with USB Debugging enabled."
             ]
