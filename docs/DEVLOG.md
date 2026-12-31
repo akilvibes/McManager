@@ -67,6 +67,12 @@
 - User confirmed: **replicate Windows File Explorer UX & feature level**, while keeping **keyboard shortcuts native to macOS**.
 - Updated `PathAndPresets.swift` (`KeybindingPreset.macNative` default, `.windowsExplorer` optional), `McFilesShellView.swift`, `ADR-005`, `docs/UX_DESIGN_SYSTEM.md`, and `docs/SPEC.md` (`NAV-09` + §12).
 
+## 2026-12-31 — Entry 006: OpenMTP & Android File Transfer Added to Competitive & Feature Map
+- Per user feedback, researched late-2026 status of **OpenMTP** (`ganeshrvel/openmtp`, MIT, 7.4k★, Electron + `go-mtpx`), **Google Android File Transfer** (discontinued/pulled May 2024), **SwiftMTP** / **MacMTP** (native Swift + `go-mtpx` benchmarks), and **MacDroid** (\$19.99/yr closed).
+- Added deep-dive pros/cons & Scorecard rows in [`docs/COMPETITIVE_ANALYSIS.md`](COMPETITIVE_ANALYSIS.md).
+- Added **`MTP-01`–`MTP-05`** to [`docs/SPEC.md`](SPEC.md) (isolated lightweight `go-mtpx` helper inside McFiles — zero Electron — plus **MTP Conflict Doctor** for `ptpcamerad`/Photos/Image Capture/cable issues, optional \$0 ADB mode, and crowdsourced VID:PID quirk registry).
+- Updated [`docs/ROADMAP.md`](ROADMAP.md) Phase 2/3.
+
 ### Open Decisions Pending User Input
 1. Grant **Contents: Read & write** access on `akilvibes/McManager` to the connected GitHub integration (or push locally from `/home/antigravity/McFiles` via `git push -u origin main`).
 2. Confirm whether `akilvibes/McManager` will stay **private** or go **public** (public unlocks free unlimited GitHub Actions `macos-15` CI builds!).

@@ -191,7 +191,16 @@ Detailed technical design in **[`docs/FILESYSTEM_AND_DRIVE_DOCTOR.md`](FILESYSTE
 | SRC-02 | **Scoped Recursive Search** | P0 | Uses macOS **Spotlight (`MDQuery`)** for instant indexed search when available, with automatic **parallel filesystem walker fallback** (essential for external NTFS/exFAT drives where Spotlight indexing is disabled!). Supports filters: name, extension, kind, size range, modified date, content match (text/code), regex, max depth. |
 | SRC-03 | **Saved Searches / Smart Views** | P2 | Save filter queries (e.g., `*.mp4 > 1 GB in last 30 days`) as sidebar pins. |
 
-### 6.8 Security, Privacy & Open-Source Governance
+### 6.8 Android & Camera USB / MTP Device Support *(Replaces OpenMTP & Discontinued Android File Transfer)*
+| ID | Feature | Priority | Details |
+| :--- | :--- | :-: | :--- |
+| MTP-01 | **Native MTP Browser (`MTPProvider`)** | P1 | Browse Android phones, tablets, DJI controllers, and cameras right inside McFiles' Explorer sidebar (zero Electron bloat!). Uses an isolated lightweight `Kalam`/`go-mtpx` + `libusb` helper process conforming to `FileSystemProvider` (supports `> 4 GB` files cleanly, no USB debugging required!). |
+| MTP-02 | **MTP Conflict & Cable Doctor** | P1 | Solves the #1 failure of OpenMTP & Google's discontinued Android File Transfer: detects when macOS **`ptpcamerad`**, **Photos**, **Image Capture**, **Preview**, **Dropbox**, or **Samsung Smart Switch** is hogging the USB interface, shows a plain-English card with one-click quit/retry, plus checks unlock/File Transfer (MTP) mode and charge-only USB cables. |
+| MTP-03 | **Resilient Transfer Queue & Resume** | P1 | Routes MTP transfers through McFiles' standard Transfer Engine with progress, speed, conflict compare, **auto-retry on phone sleep/screen lock**, and safe copy verification before delete on Move. |
+| MTP-04 | **Optional ADB Mode (Wired & Wireless)** | P2 | For power users who enable USB Debugging: faster, rock-solid **ADB** backend (`adb` over USB or Wi-Fi) bypassing buggy OEM MTP stacks — **\$0 free alternative to MacDroid (\$19.99/yr)**. |
+| MTP-05 | **VID:PID Device Quirk Registry** | P2 | Crowdsourced JSON quirk profiles (Samsung, Pixel, OnePlus, Xiaomi, Nothing, Sony, cameras) submitted via GitHub issue template so edge-case USB handshakes stay reliable. |
+
+### 6.9 Security, Privacy & Open-Source Governance
 - **Zero telemetry, zero analytics SDKs, zero network calls** unless user explicitly connects to SMB/SFTP/WebDAV/Companion or checks GitHub Releases for updates (opt-in!).
 - **Sandboxing Strategy:** See [ARCHITECTURE.md](ARCHITECTURE.md) §6 — dual build profiles: **Direct Release (GitHub/Homebrew DMG, notarized, Full Disk Access optional for raw Drive Doctor + full system access)** and **Mac App Store / iOS App Store (fully sandboxed, FSKit extension supported on macOS, Companion/DocumentPicker on iOS)**.
 - **Secrets Storage:** All remote passwords, SSH key passphrases, and Companion TLS tokens live strictly in the **Apple Keychain** (`Security.framework`). Never logged, never stored in UserDefaults/JSON.

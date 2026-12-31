@@ -21,7 +21,11 @@
 | **Marta** *(not OSS)* | macOS | Swift | Closed Freeware | **Stalled** (Jul 2024) | Partial | Yes | No | No | No |
 | **ComfortFiles** *(not OSS)* | macOS | Native Swift/AppKit | Closed (\$49) | Yes (v1.25.1, Dec 2026) | **Very High** | Optional | No | No | No |
 | **NTFSTool (OSS ed.)** | macOS | Swift + FSKit + C | MIT | Yes (2026) | N/A (mount utility) | N/A | **Yes (FSKit)** | Partial (NTFS state) | No |
-| **★ McFiles (Target)** | **macOS + iOS/iPadOS** | **Swift 6 + SwiftUI + AppKit/UIKit + FSKit** | **MIT (+ isolated helper)** | **Active** | **Gold Standard** | **Optional** | **Yes (3-Tier)** | **Yes (Drive Doctor)** | **Yes (+ Mac Bridge)** |
+| **OpenMTP** *(Android/MTP)* | macOS | Electron / JS + `go-mtpx` (Kalam) | MIT | Yes (7.4k★, 2026) | Partial (split pane) | Yes (fixed) | No | No | No |
+| **Android File Transfer** *(Google)* | macOS | C++ (Legacy) | Closed | **No** (pulled May 2024) | Bare-bones | No | No | No | No |
+| **SwiftMTP / MacMTP** *(Android/MTP)* | macOS | Swift / SwiftUI + Go (`go-mtpx`) | Open Source | Yes (late 2026) | Partial (utility) | Optional | No | No | No |
+| **MacDroid** *(Android/MTP)* | macOS | Native | Closed (\$19.99/yr) | Yes | Finder mount | No | No | No | No |
+| **★ McFiles (Target)** | **macOS + iOS/iPadOS** | **Swift 6 + SwiftUI + AppKit/UIKit + FSKit** | **MIT (+ isolated helpers)** | **Active** | **Gold Standard** | **Optional** | **Yes (\$0 3-Tier)** | **Yes (Drive Doctor + MTP!)** | **Yes (+ Mac Bridge PWA)** |
 
 ---
 
@@ -147,6 +151,53 @@
   - Transparently documents Apple's FSKit provisioning requirement and provides fallback adapters so open-source contributors can still build and run 100% of the UI & file ops ad-hoc!
   - Respects `ntfstool`'s trademark notice (do NOT clone or publish a fork of `ntfstool` directly on the Mac App Store).
 
+### 2.10 OpenMTP (`ganeshrvel/openmtp`) — *Popular Open-Source Android MTP Tool*
+- **Advantages:**
+  - Free, open-source, ad-free (`7.4k+` GitHub stars, `1.4M+` downloads).
+  - Supports **> 4 GB files** reliably (unlike legacy AFT glitches), dual-pane local/phone view, drag-and-drop, `⌘C`/`⌘V`, dark mode, Apple Silicon + Intel builds.
+  - Upgraded to the **Kalam (`go-mtpx`)** engine (much faster and more reliable than stock `libmtp`).
+- **Disadvantages:**
+  - **Electron / Chromium bloat** — heavy RAM/disk footprint, sluggish non-native UI, un-Mac-like controls.
+  - **Single-purpose utility** — *cannot* serve as your daily Finder/Explorer replacement (no tabs, no Omnibar, no local Explorer workflows, no Preview Pane/Quick Look richness, no NTFS/SSD tools).
+  - **Brittle USB UX** — frequently fails silently or stalls when macOS's `ptpcamerad` daemon, Photos, Image Capture, Preview, or Dropbox grabs the Android USB interface first.
+  - **Fixed rigid dual-pane** layout; rough transfer recovery when the phone screen locks or sleeps; **no iOS/iPadOS support**, **no built-in ADB wireless fallback** when MTP hangs.
+- **How McFiles Addresses This:**
+  - Integrates Android MTP **directly inside McFiles as a first-class sidebar device** (no separate bloated Electron app!).
+  - Uses a **native Swift UI** backed by an isolated lightweight **Kalam / `go-mtpx` + `libusb` helper** (zero Electron, `< 80 MB` RAM).
+  - Adds **MTP Conflict Doctor** (automatically detects and cleanly reports when `ptpcamerad` / Photos / Image Capture / Preview / cloud apps are hogging the USB interface, with one-click guidance/quit helper — zero silent hangs!).
+  - Offers **Resume / Retry**, **Quick Look preview**, and **opt-in wireless ADB / LAN fallback** when a phone's USB-MTP stack misbehaves.
+
+### 2.11 Android File Transfer (Google) — *Discontinued Legacy App*
+- **Advantages:**
+  - Historically lightweight, tiny footprint, zero setup for basic drag-and-drop years ago.
+  - Required no USB debugging / developer mode on Android.
+- **Disadvantages:**
+  - **Officially discontinued & pulled by Google in May 2024** — no official download, no security fixes, breaks frequently on macOS Sonoma/Sequoia/Tahoe/Apple Silicon.
+  - **Infamously broken UX:** crashes/freezes on large transfers, flaky > 4 GB files, `"No Android device found"` / `"Can't access device storage"` with zero diagnosis, no search, no tabs, no dual-pane, no Preview, no pause/resume, no conflict resolution, no proper sorting.
+  - Fails catastrophically when competing background apps (`Photos`, `Image Capture`, `Dropbox`, Samsung Kies/Smart Switch, `ptpcamerad`) hold the USB device.
+  - No wireless mode, no iOS/iPadOS support, closed source.
+- **How McFiles Addresses This:**
+  - Replaces AFT permanently with an **actively maintained, open-source, Explorer-grade Android device browser** featuring real **pause/resume/retry transfer queue**, conflict previews, search/filter, thumbnails/Quick Look, **plain-English USB troubleshooting** (*"Unlock phone → tap USB notification → select File Transfer (MTP)"* + cable data-line check!), and zero 4 GB file limit bugs.
+
+### 2.12 SwiftMTP (`Neighbor-Z/SwiftMTP`) & MacMTP (`kalabhaftu/MacMTP`) — *Modern Native Benchmarks*
+- **Advantages:**
+  - Native Swift/SwiftUI macOS apps proving **Go `Kalam/go-mtpx` + `libusb` bridged to Swift** beats Electron drastically in RAM, launch speed, and native feel.
+  - Quick Look preview, drag-and-drop (including Finder interop), no ADB/USB debugging required for basic MTP, optional CLI (`swiftmtp-cli`).
+- **Disadvantages:**
+  - Still **separate single-purpose Android utilities** — not a unified Explorer covering local disks + NTFS HDDs + unreadable SSDs + iPhone/iPad + SMB/SFTP.
+  - Real-device quirk matrix (Samsung, Pixel, OnePlus, Xiaomi, DJI/cameras) remains fragmented across small solo repos.
+- **How McFiles Addresses This:**
+  - Adopts the exact winning technical pattern (**native Swift UI + isolated `go-mtpx`/`libusb` helper**) inside McFiles' unified `FileSystemProvider` protocol — plus adds a **community-crowdsourced VID:PID device quirk DB** via GitHub issue templates so every phone model works reliably!
+
+### 2.13 MacDroid (*Closed-Source Commercial Benchmark — \$19.99/yr*)
+- **Advantages:**
+  - Mounts Android devices cleanly in Finder (MTP & ADB modes + wireless Wi-Fi mode).
+  - Reliable Apple Silicon support.
+- **Disadvantages:**
+  - **\$19.99/year subscription** (violates our \$0 forever goal!), closed source, Android-only (doesn't solve Finder UX, NTFS HDDs, or unreadable SSDs).
+- **How McFiles Addresses This:**
+  - Delivers both **MTP (zero setup)** and **optional ADB (faster, rock-solid wireless/wired)** inside McFiles for **\$0 forever**, open source!
+
 ---
 
 ## 3. Feature-by-Feature Advantage Capture Scorecard
@@ -155,19 +206,21 @@
 | :--- | :--- | :--- |
 | Omnibar (breadcrumb + editable path + search) | Files 4.0, Freeloader, ComfortFiles | **P0 Core** (`NAV-01`) |
 | True `⌘X`/`⌘V` move with ghosting & safe cross-volume move | Windows Explorer, Freeloader | **P0 Core** (`OPS-01`) |
-| Folder-first natural sorting, `F2` rename, `Enter` open | Windows Explorer | **P0 Core** (`NAV-06`, `NAV-09`) |
+| Folder-first natural sorting, **native macOS shortcuts** | Windows Explorer UX + macOS HIG | **P0 Core** (`NAV-06`, `NAV-09`) |
 | Pausable/resumable transfer queue + conflict compare | ForkLift, Freeloader, TeraCopy | **P0 Core** (`OPS-02`, `OPS-03`) |
 | Native Quick Look (`Space`) + Preview Pane | Finder, Files | **P0 Core** (`PWR-03`) |
-| Signed & notarized universal build + Homebrew Cask | Fixes Double Commander Gatekeeper issue | **P0 Release Goal** |
-| Zero-kext FSKit NTFS R/W + Named Streams (no `._*`) | NTFSTool (MIT FSKit pattern) | **P1 Storage Engine** (`FS-02`) |
+| Signed/free ad-hoc universal build + CI (`\$0` forever) | Fixes Double Commander friction | **P0 Release Goal** (`ADR-010`) |
+| **\$0 NTFS R/W** (Free FSKit helper / Direct user-space / exFAT) | NTFSTool (free FSKit) + `ntfs-3g` | **P0/P1 Storage Engine** (`FS-02`–`FS-05`) |
 | Safe Dirty/Hibernated NTFS fallback & explanation | NTFSTool | **P0 Core** (`FS-03`) |
 | **Non-destructive Unreadable SSD Drive Doctor** | **McFiles Original!** | **P0 Core** (`DR-01`–`DR-03`) |
 | **Copy-Off & Convert Wizard (NTFS → exFAT/APFS)** | **McFiles Original!** | **P0 Core** (`FS-05`) |
+| **Native Android MTP + ADB Transfer (Zero Electron!)** | **OpenMTP, SwiftMTP/MacMTP, replaces dead AFT** | **P1/P2 Device Engine** (`MTP-01`–`MTP-05`) |
+| **MTP Conflict Doctor (`ptpcamerad`/Photos/cable fix)** | **Fixes #1 AFT & OpenMTP frustration!** | **P1 Device Engine** (`MTP-02`) |
 | Dual-pane optional toggle | Double/Nimble Commander, Dolphin | **P1 Power** (`PWR-01`) |
 | Batch multi-rename with live preview | Double Commander | **P1 Power** (`OPS-08`) |
 | Archive browse/extract (ZIP/7z/TAR/RAR) | Nimble/Double Commander, Files | **P1 Power** (`PWR-04`) |
 | SMB/SFTP/WebDAV graphical mount | muCommander, Nimble, Dolphin | **P1 Power** (`PWR-06`) |
 | Checksums & metadata inspector | muCommander, Freeloader, Files | **P1 Power** (`PWR-05`) |
 | Command Palette (`⌘⇧P`) | Shuffle, Files, Marta | **P1 Power** (`PWR-02`) |
-| **Zero-config iPhone/iPad ↔ Mac Companion Bridge** | **McFiles Original (lightweight Spacedrive spirit)** | **P1 Ecosystem** (`IOS-04`) |
+| **Zero-config iPhone/iPad ↔ Mac Companion + Local Web PWA** | **McFiles Original (\$0, never expires!)** | **P1 Ecosystem** (`IOS-04`) |
 | Git badges & disk space analyzer | Files 4.0, CleanMyMac Space Lens | **P2 Power** (`PWR-08`, `PWR-09`) |

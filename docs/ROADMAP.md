@@ -29,10 +29,12 @@
 - [ ] **Batch Rename** with live Before/After preview
 - [ ] **Checksum Inspector** (MD5/SHA-1/SHA-256/CRC32) & Archive browse/extract (ZIP/TAR/7z)
 - [ ] **SMB / SFTP / WebDAV** graphical mount (Keychain backed)
-- [ ] Notarized Universal `.dmg`, Homebrew Cask (`brew install --cask mcfiles`), TestFlight beta
+- [ ] **Native Android MTP Browser** (`MTPProvider` via lightweight `go-mtpx` helper — replaces OpenMTP & discontinued Android File Transfer with zero Electron bloat!) + **MTP Conflict Doctor** (`ptpcamerad`/Photos/cable detector)
+- [ ] **Zero-Cost (`\$0`) Distribution:** Ad-hoc universal builds via free GitHub Actions `macos-15` CI + transparent first-launch instructions + Local Web Explorer PWA for iPhone/Android (see `docs/ZERO_COST_GUIDE.md`)
 - [ ] Accessibility (VoiceOver/Dynamic Type) & Localization catalog pass
 
 ## Phase 3 — Power Ecosystem (`v1.5–v2.0`)
+- [ ] Optional **ADB wired/wireless Android mode** + crowdsourced VID:PID MTP device quirk registry (`\$0` alternative to MacDroid)
 - [ ] Git branch badge & inline modified/untracked file indicators
 - [ ] Visual Disk Space Analyzer (treemap/sunburst) & Duplicate File Finder
 - [ ] Folder Sync & Diff preview (dry-run mirror/two-way)
