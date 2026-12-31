@@ -1,0 +1,105 @@
+# XcodeGen Specification for McFiles (macOS + iOS + Extensions)
+# Run `xcodegen generate` on macOS to produce McFiles.xcodeproj.
+# Docs: https://github.com/yonaskolb/XcodeGen
+
+name: McFiles
+options:
+  bundleIdPrefix: io.mcfiles
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  defaultConfig: Debug
+  createIntermediateGroups: true
+  indentWidth: 4
+  tabWidth: 4
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  McFilesPackage:
+    path: .
+
+targets:
+  McFilesMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Apps/McFilesMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.mcfiles.app
+        INFOPLIST_FILE: Apps/McFilesMac/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Apps/McFilesMac/McFilesMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+    dependencies:
+      - package: McFilesPackage
+        product: McFilesCore
+      - package: McFilesPackage
+        product: McFilesFileSystem
+      - package: McFilesPackage
+        product: McFilesDiagnostics
+      - package: McFilesPackage
+        product: McFilesTransfers
+      - package: McFilesPackage
+        product: McFilesRemote
+      - package: McFilesPackage
+        product: McFilesUI
+      - target: McFilesFinderSync
+        embed: true
+      # Uncomment once Apple Developer provisioning profile with
+      # com.apple.developer.fskit.fsmodule is configured (see docs/FILESYSTEM_AND_DRIVE_DOCTOR.md):
+      # - target: McFilesNTFSFS
+      #   embed: true
+
+  McFilesiOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Apps/McFilesiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.mcfiles.ios
+        INFOPLIST_FILE: Apps/McFilesiOS/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: McFilesPackage
+        product: McFilesCore
+      - package: McFilesPackage
+        product: McFilesFileSystem
+      - package: McFilesPackage
+        product: McFilesDiagnostics
+      - package: McFilesPackage
+        product: McFilesTransfers
+      - package: McFilesPackage
+        product: McFilesRemote
+      - package: McFilesPackage
+        product: McFilesUI
+
+  McFilesFinderSync:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Extensions/McFilesFinderSync
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.mcfiles.app.findersync
+        INFOPLIST_FILE: Extensions/McFilesFinderSync/Info.plist
+
+  McFilesNTFSFS:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Extensions/McFilesNTFSFS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.mcfiles.app.ntfsfs
+        INFOPLIST_FILE: Extensions/McFilesNTFSFS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/McFilesNTFSFS/McFilesNTFSFS.entitlements

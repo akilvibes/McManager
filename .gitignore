@@ -1,0 +1,30 @@
+# Xcode & SwiftPM
+.build/
+.swiftpm/
+DerivedData/
+build/
+*.xcodeproj/
+*.xcworkspace/
+*.xcuserdata
+*.xcresult
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.moved-aside
+
+# Signing & Secrets (NEVER commit!)
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.key
+.env
+.env.*
+
+# macOS / Editor
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+.vscode/
+.idea/

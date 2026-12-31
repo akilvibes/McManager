@@ -1,0 +1,25 @@
+name: Bug Report
+description: Report a bug in McFiles on macOS or iOS/iPadOS.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: McFiles & OS Version
+      placeholder: "e.g., McFiles 0.5.0 on macOS 26.2"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: "1. Open ...\n2. Press ...\n3. Observe ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true

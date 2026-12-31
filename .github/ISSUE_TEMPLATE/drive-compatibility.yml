@@ -1,0 +1,50 @@
+name: Drive Compatibility / Unreadable SSD Report
+description: Report an NTFS HDD, exFAT SSD, or unreadable drive issue so Drive Doctor can support it better.
+title: "[Drive]: "
+labels: ["drive-compat"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy reminder:** Please remove personal file names and drive serial numbers before pasting diagnostic reports!
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS / iOS Version
+      placeholder: "e.g., macOS 26.2 (Apple Silicon M3) / iOS 26.2"
+    validations:
+      required: true
+  - type: input
+    id: drive-model
+    attributes:
+      label: Drive Model & Enclosure
+      placeholder: "e.g., Samsung T7 Shield 2TB / WD My Passport 4TB"
+    validations:
+      required: true
+  - type: dropdown
+    id: filesystem
+    attributes:
+      label: Expected Filesystem
+      options:
+        - NTFS
+        - exFAT
+        - FAT32
+        - APFS
+        - HFS+
+        - ext4 / Btrfs / Linux
+        - BitLocker / Encrypted
+        - Unknown / Unreadable
+    validations:
+      required: true
+  - type: textarea
+    id: symptoms
+    attributes:
+      label: What happened?
+      placeholder: "Mounts read-only, shows 'disk not readable', fails to appear, etc."
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Anonymized Drive Doctor Report (optional)
+      render: markdown
