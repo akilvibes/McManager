@@ -287,6 +287,23 @@ public struct FileBrowserPaneView: View {
         let isSelected = pane.selectedIDs.contains(item.id)
         return HStack(spacing: ExplorerTokens.spaceSM) {
             HStack(spacing: ExplorerTokens.spaceSM) {
+                if store.showItemCheckboxes {
+                    Button {
+                        var current = pane.selectedIDs
+                        if isSelected {
+                            current.remove(item.id)
+                        } else {
+                            current.insert(item.id)
+                        }
+                        store.setSelection(current, in: slot)
+                    } label: {
+                        Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 13))
+                            .foregroundStyle(isSelected ? store.accentColor : ExplorerTokens.textSecondary(for: colorScheme))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isSelected ? "Deselect \(item.displayName)" : "Select \(item.displayName)")
+                }
                 FileTypeBadgeIcon(item: item, size: store.isCompactRowDensity ? 17 : 20)
                 itemNameOrEditor(for: item)
                     .font(.system(size: store.isCompactRowDensity ? 13 : 14))

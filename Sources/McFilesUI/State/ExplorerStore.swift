@@ -334,7 +334,30 @@ public enum FilesystemBadgeTone: String, Sendable, Equatable {
     case critical
 }
 
-/// Shared `@Observable @MainActor` state store driving McFiles across macOS and iOS/iPadOS.
+/// Per-folder view, sort, density, and grouping preference persisted across sessions.
+public struct FolderViewPreference: Sendable, Codable, Equatable {
+    public var viewMode: FileViewMode
+    public var sortField: SortField
+    public var sortDirection: SortDirection
+    public var isCompactRowDensity: Bool
+    public var groupingMode: String
+
+    public init(
+        viewMode: FileViewMode,
+        sortField: SortField,
+        sortDirection: SortDirection,
+        isCompactRowDensity: Bool,
+        groupingMode: String
+    ) {
+        self.viewMode = viewMode
+        self.sortField = sortField
+        self.sortDirection = sortDirection
+        self.isCompactRowDensity = isCompactRowDensity
+        self.groupingMode = groupingMode
+    }
+}
+
+/// Shared `@Observable @MainActor` state store driving McManager across macOS and iOS/iPadOS.
 @Observable
 @MainActor
 public final class ExplorerStore {
@@ -342,6 +365,9 @@ public final class ExplorerStore {
         static let bookmarks = "io.mcfiles.bookmarks"
         static let showHiddenFiles = "io.mcfiles.showHiddenFiles"
         static let showFileExtensions = "io.mcfiles.showFileExtensions"
+        static let showItemCheckboxes = "io.mcfiles.showItemCheckboxes"
+        static let rememberViewPerFolder = "io.mcfiles.rememberViewPerFolder"
+        static let perFolderViewPrefs = "io.mcfiles.perFolderViewPrefs"
         static let showPreviewPane = "io.mcfiles.showPreviewPane"
         static let viewMode = "io.mcfiles.viewMode"
         static let keybindingPreset = "io.mcfiles.keybindingPreset"
@@ -388,6 +414,16 @@ public final class ExplorerStore {
             UserDefaults.standard.set(showFileExtensions, forKey: DefaultsKey.showFileExtensions)
         }
     }
+    public var showItemCheckboxes: Bool {
+        didSet {
+            UserDefaults.standard.set(showItemCheckboxes, forKey: DefaultsKey.showItemCheckboxes)
+        }
+    }
+    public var rememberViewPerFolder: Bool {
+        didSet {
+            UserDefaults.standard.set(rememberViewPerFolder, forKey: DefaultsKey.rememberViewPerFolder)
+        }
+    }
     public var showPreviewPane: Bool {
         didSet { UserDefaults.standard.set(showPreviewPane, forKey: DefaultsKey.showPreviewPane) }
     }
@@ -395,6 +431,7 @@ public final class ExplorerStore {
         didSet {
             UserDefaults.standard.set(viewMode.rawValue, forKey: DefaultsKey.viewMode)
             syncAppPreferences()
+            saveCurrentFolderViewPreference()
         }
     }
     public var keybindingPreset: KeybindingPreset {
@@ -426,11 +463,19 @@ public final class ExplorerStore {
         didSet { UserDefaults.standard.set(landingScreenMode.rawValue, forKey: DefaultsKey.landingScreenMode) }
     }
     public var isCompactRowDensity: Bool {
-        didSet { UserDefaults.standard.set(isCompactRowDensity, forKey: DefaultsKey.compactRowDensity) }
+        didSet {
+            UserDefaults.standard.set(isCompactRowDensity, forKey: DefaultsKey.compactRowDensity)
+            saveCurrentFolderViewPreference()
+        }
     }
     public var groupingMode: FileGroupingMode {
-        didSet { UserDefaults.standard.set(groupingMode.rawValue, forKey: DefaultsKey.groupingMode) }
+        didSet {
+            UserDefaults.standard.set(groupingMode.rawValue, forKey: DefaultsKey.groupingMode)
+            saveCurrentFolderViewPreference()
+        }
     }
+    private var perFolderViewPrefs: [String: FolderViewPreference] = [:]
+    private var isApplyingFolderViewPref: Bool = false
 
     public var accentColor: Color {
         Color(mcHex: accentThemeHex)
@@ -522,6 +567,8 @@ public final class ExplorerStore {
         let defaults = UserDefaults.standard
         let resolvedHidden = defaults.object(forKey: DefaultsKey.showHiddenFiles) as? Bool ?? false
         let resolvedExtensions = defaults.object(forKey: DefaultsKey.showFileExtensions) as? Bool ?? true
+        let resolvedCheckboxes = defaults.object(forKey: DefaultsKey.showItemCheckboxes) as? Bool ?? false
+        let resolvedRememberFolder = defaults.object(forKey: DefaultsKey.rememberViewPerFolder) as? Bool ?? true
         let resolvedPreview = defaults.object(forKey: DefaultsKey.showPreviewPane) as? Bool ?? false
         let resolvedFoldersFirst = defaults.object(forKey: DefaultsKey.foldersFirst) as? Bool ?? true
         let resolvedSkipMeta = defaults.object(forKey: DefaultsKey.skipMacMetadata) as? Bool ?? true
@@ -564,6 +611,8 @@ public final class ExplorerStore {
 
         self.showHiddenFiles = resolvedHidden
         self.showFileExtensions = resolvedExtensions
+        self.showItemCheckboxes = resolvedCheckboxes
+        self.rememberViewPerFolder = resolvedRememberFolder
         self.showPreviewPane = resolvedPreview
         self.viewMode = resolvedViewMode
         self.keybindingPreset = resolvedPreset
@@ -574,6 +623,10 @@ public final class ExplorerStore {
         self.landingScreenMode = resolvedLanding
         self.isCompactRowDensity = resolvedCompact
         self.groupingMode = resolvedGrouping
+        if let rawPrefs = defaults.data(forKey: DefaultsKey.perFolderViewPrefs),
+           let decoded = try? JSONDecoder().decode([String: FolderViewPreference].self, from: rawPrefs) {
+            self.perFolderViewPrefs = decoded
+        }
 
         self.tabs = [firstTab]
         self.activeTabIndex = 0
@@ -790,6 +843,36 @@ public final class ExplorerStore {
         closeTab(at: safeActiveTabIndex)
     }
 
+    public func moveTab(from sourceIndex: Int, to destinationIndex: Int) {
+        guard tabs.indices.contains(sourceIndex),
+              tabs.indices.contains(destinationIndex),
+              sourceIndex != destinationIndex else { return }
+        let activeID = tabs[safeActiveTabIndex].id
+        let item = tabs.remove(at: sourceIndex)
+        tabs.insert(item, at: destinationIndex)
+        if let updatedActive = tabs.firstIndex(where: { $0.id == activeID }) {
+            activeTabIndex = updatedActive
+        }
+    }
+
+    public func duplicateTab(at index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        let source = tabs[index]
+        if source.isHome {
+            newTab()
+        } else {
+            newTab(at: source.currentURL)
+        }
+    }
+
+    public func closeOtherTabs(keepingIndex: Int) {
+        guard tabs.indices.contains(keepingIndex) else { return }
+        let kept = tabs[keepingIndex]
+        tabs = [kept]
+        activeTabIndex = 0
+        focusedPaneSlot = .primary
+    }
+
     public func reopenClosedTab() {
         guard let restored = closedTabs.popLast() else { return }
         tabs.append(restored)
@@ -855,6 +938,7 @@ public final class ExplorerStore {
             pane.filterText = ""
             pane.errorMessage = nil
         }
+        applyFolderViewPreferenceIfRemembered(for: standardized, in: targetSlot)
         UserDefaults.standard.set(standardized.path, forKey: DefaultsKey.lastVisitedPath)
         loadDirectory(for: targetSlot)
     }
@@ -1083,6 +1167,15 @@ public final class ExplorerStore {
         }
     }
 
+    public func invertSelection(in slot: PaneSlot? = nil) {
+        let targetSlot = slot ?? focusedPaneSlot
+        let items = filteredItems(for: pane(for: targetSlot))
+        mutatePane(slot: targetSlot) { pane in
+            let allIDs = Set(items.map(\.id))
+            pane.selectedIDs = allIDs.subtracting(pane.selectedIDs)
+        }
+    }
+
     public func clearSelection(in slot: PaneSlot? = nil) {
         let targetSlot = slot ?? focusedPaneSlot
         mutatePane(slot: targetSlot) { pane in
@@ -1109,6 +1202,7 @@ public final class ExplorerStore {
                     : .ascending
             }
         }
+        saveCurrentFolderViewPreference(for: targetSlot)
     }
 
     public func setSort(field: SortField, direction: SortDirection, in slot: PaneSlot? = nil) {
@@ -1116,6 +1210,41 @@ public final class ExplorerStore {
         mutatePane(slot: targetSlot) { pane in
             pane.sortDescriptor.field = field
             pane.sortDescriptor.direction = direction
+        }
+        saveCurrentFolderViewPreference(for: targetSlot)
+    }
+
+    private func saveCurrentFolderViewPreference(for slot: PaneSlot? = nil) {
+        guard rememberViewPerFolder, !isApplyingFolderViewPref else { return }
+        let targetSlot = slot ?? focusedPaneSlot
+        let targetPane = pane(for: targetSlot)
+        guard !targetPane.isHome else { return }
+        let key = targetPane.currentURL.standardizedFileURL.path
+        perFolderViewPrefs[key] = FolderViewPreference(
+            viewMode: viewMode,
+            sortField: targetPane.sortDescriptor.field,
+            sortDirection: targetPane.sortDescriptor.direction,
+            isCompactRowDensity: isCompactRowDensity,
+            groupingMode: groupingMode.rawValue
+        )
+        if let data = try? JSONEncoder().encode(perFolderViewPrefs) {
+            UserDefaults.standard.set(data, forKey: DefaultsKey.perFolderViewPrefs)
+        }
+    }
+
+    private func applyFolderViewPreferenceIfRemembered(for url: URL, in slot: PaneSlot) {
+        guard rememberViewPerFolder else { return }
+        guard let saved = perFolderViewPrefs[url.standardizedFileURL.path] else { return }
+        isApplyingFolderViewPref = true
+        defer { isApplyingFolderViewPref = false }
+        viewMode = saved.viewMode
+        isCompactRowDensity = saved.isCompactRowDensity
+        if let group = FileGroupingMode(rawValue: saved.groupingMode) {
+            groupingMode = group
+        }
+        mutatePane(slot: slot) { pane in
+            pane.sortDescriptor.field = saved.sortField
+            pane.sortDescriptor.direction = saved.sortDirection
         }
     }
 
@@ -1872,6 +2001,11 @@ public final class ExplorerStore {
     public func removeBookmark(_ url: URL) {
         let standardized = url.standardizedFileURL
         bookmarks.removeAll { $0.standardizedFileURL == standardized }
+        saveBookmarks()
+    }
+
+    public func moveBookmark(from source: IndexSet, to destination: Int) {
+        bookmarks.move(fromOffsets: source, toOffset: destination)
         saveBookmarks()
     }
 

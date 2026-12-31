@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+name: Build McManager macOS App (Ad-Hoc $0)
+
+# Manual workflow_dispatch only — never runs automatically on push.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version label"
+        required: false
+        default: "0.5.0-beta"
+
+jobs:
+  build-macos-app:
+    name: Build McManager.app (Universal + Bundled ntfsprogs)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools & user-space ntfsprogs
+        run: |
+          brew install xcodegen dylibbundler
+          brew install gromgit/fuse/ntfs-3g-mac || brew install ntfs-3g || true
+
+      - name: Build McManager.app & package ZIP
+        run: |
+          chmod +x scripts/build-macos-adhoc.sh
+          ./scripts/build-macos-adhoc.sh "${{ inputs.version }}"
+
+      - name: Upload McManager macOS Release ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: McManager-${{ inputs.version }}-macOS-universal-adhoc
+          path: |
+            build/McManager-${{ inputs.version }}-macOS-universal-adhoc.zip
+            build/McManager-${{ inputs.version }}-macOS-universal-adhoc.zip.sha256
+          retention-days: 30

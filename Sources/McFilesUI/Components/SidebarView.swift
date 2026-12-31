@@ -53,6 +53,9 @@ public struct SidebarView: View {
                 ForEach(store.bookmarks, id: \.self) { url in
                     pinnedQuickAccessRow(url: url)
                 }
+                .onMove { indices, destination in
+                    store.moveBookmark(from: indices, to: destination)
+                }
             } header: {
                 Label("Quick Access", systemImage: "star.fill")
                     .font(.caption.weight(.semibold))

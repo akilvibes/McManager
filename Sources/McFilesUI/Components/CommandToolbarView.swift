@@ -222,8 +222,10 @@ public struct CommandToolbarView: View {
             }
             Divider()
             Toggle("Compact Row Density", isOn: $store.isCompactRowDensity)
+            Toggle("Item Checkboxes", isOn: $store.showItemCheckboxes)
             Toggle("Show File Name Extensions", isOn: $store.showFileExtensions)
             Toggle("Show Hidden Files", isOn: $store.showHiddenFiles)
+            Toggle("Remember View Per Folder", isOn: $store.rememberViewPerFolder)
             Divider()
             Toggle("Preview Pane", isOn: $store.showPreviewPane)
             Toggle("Dual Pane", isOn: Binding(

@@ -242,6 +242,34 @@ public struct McFilesShellView: View {
                         .onTapGesture {
                             store.selectTab(at: index)
                         }
+                        .dropDestination(for: URL.self) { droppedURLs, _ in
+                            guard !tab.isHome else { return false }
+                            return store.handleDrop(urls: droppedURLs, to: tab.currentURL)
+                        }
+                        .contextMenu {
+                            Button("Duplicate Tab") {
+                                store.duplicateTab(at: index)
+                            }
+                            if index > 0 {
+                                Button("Move Tab Left") {
+                                    store.moveTab(from: index, to: index - 1)
+                                }
+                            }
+                            if index < store.tabs.count - 1 {
+                                Button("Move Tab Right") {
+                                    store.moveTab(from: index, to: index + 1)
+                                }
+                            }
+                            Divider()
+                            if store.tabs.count > 1 {
+                                Button("Close Other Tabs") {
+                                    store.closeOtherTabs(keepingIndex: index)
+                                }
+                                Button("Close Tab", role: .destructive) {
+                                    store.closeTab(at: index)
+                                }
+                            }
+                        }
                         .accessibilityAddTraits(isActive ? .isSelected : [])
                     }
                 }

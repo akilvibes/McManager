@@ -71,6 +71,7 @@ struct McFilesMacApp: App {
                 Divider()
                 Button("Select All") { store.selectAll() }
                     .keyboardShortcut("a", modifiers: .command)
+                Button("Invert Selection") { store.invertSelection() }
                 Button("Find / Filter") { store.requestSearchFocus() }
                     .keyboardShortcut("f", modifiers: .command)
             }

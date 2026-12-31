@@ -43,6 +43,32 @@ if [[ ! -d "${APP_PATH}" ]]; then
   APP_PATH="$(find "${BUILD_DIR}/DerivedData/Build/Products/Release" -maxdepth 2 -name '*.app' | head -n 1)"
 fi
 
+NTFSPROGS_DEST="${APP_PATH}/Contents/Resources/ntfsprogs"
+NTFS_BIN_DIR=""
+if command -v ntfscp >/dev/null 2>&1; then
+  NTFS_BIN_DIR="$(dirname "$(command -v ntfscp)")"
+elif [[ -x /opt/homebrew/bin/ntfscp ]]; then
+  NTFS_BIN_DIR="/opt/homebrew/bin"
+elif [[ -x /usr/local/bin/ntfscp ]]; then
+  NTFS_BIN_DIR="/usr/local/bin"
+fi
+
+if [[ -n "${NTFS_BIN_DIR}" ]]; then
+  echo "==> Bundling user-space ntfsprogs from ${NTFS_BIN_DIR}..."
+  mkdir -p "${NTFSPROGS_DEST}"
+  for tool in ntfscp ntfsmkdir ntfsrm ntfsmv ntfsinfo ntfsls ntfsfix; do
+    if [[ -x "${NTFS_BIN_DIR}/${tool}" ]]; then
+      cp -fL "${NTFS_BIN_DIR}/${tool}" "${NTFSPROGS_DEST}/${tool}"
+      chmod +x "${NTFSPROGS_DEST}/${tool}"
+    fi
+  done
+  if command -v dylibbundler >/dev/null 2>&1; then
+    for bin in "${NTFSPROGS_DEST}"/*; do
+      dylibbundler -of -cd -b -x "${bin}" -d "${NTFSPROGS_DEST}/libs" -p "@executable_path/libs" || true
+    done
+  fi
+fi
+
 echo "==> Re-signing ad-hoc..."
 codesign --force --deep --sign - "${APP_PATH}"
 

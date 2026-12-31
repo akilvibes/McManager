@@ -175,3 +175,15 @@
   - **App Rename to `McManager` (`d77a119`):** Set `PRODUCT_NAME: McManager` in `project.yml`, updated `Info.plist`s, WindowGroups, Sidebar, PWA manifest, WebDAV User-Agent, and `scripts/build-macos-adhoc.sh` (`McManager.app`).
   - **Manual macOS CI Triggered:** Started GitHub Actions `workflow_dispatch` Run `#52968926203` (`macos-15`: `swift build -Xswiftc -warnings-as-errors`, `swift test`, `swiftlint --strict`).
 - **Verification:** `python3 scripts/static-audit.py` → **`84 Swift files, 35,464 lines, 247 public types, 0 collisions, 0 issues`**. macOS CI run `#52968926203` currently in progress.
+
+---
+
+### Entry 016 — S5 Windows Explorer Parity + `ntfsprogs` Packaging & Manual Release Workflow
+- **Date:** 2026-12-31
+- **Coordinators:** Alex (Tech Lead) & Alexandria (PM / Devil's Advocate)
+- **What Changed:**
+  - **Per-Folder View Memory (`FolderViewPreference`):** `ExplorerStore` now saves and recalls `viewMode`, `sortField`, `sortDirection`, `isCompactRowDensity`, and `groupingMode` per folder path when `rememberViewPerFolder` is enabled.
+  - **Item Checkboxes & Invert Selection:** Added `showItemCheckboxes` toggle (renders selection checkboxes in Details view) and `invertSelection()` command in Edit menu.
+  - **Tab Drag-Drop & Reorder + Quick Access Reorder:** Added `.dropDestination(for: URL.self)` on tabs, tab context menu (`Duplicate Tab`, `Move Tab Left/Right`, `Close Other Tabs`, `Close Tab`), and `.onMove` reorderable Quick Access bookmarks in `SidebarView`.
+  - **Self-Contained Packaging:** Updated `scripts/build-macos-adhoc.sh` to bundle `ntfsprogs` + dylibs (`dylibbundler`) into `McManager.app/Contents/Resources/ntfsprogs/` and added manual `workflow_dispatch` `.github/workflows/release-adhoc.yml`.
+- **Note on CI Run `#52968926203`:** Both `macos-15` jobs were cancelled by GitHub's free runner queue timeout before execution; repo is ready for manual compile whenever convenient.
