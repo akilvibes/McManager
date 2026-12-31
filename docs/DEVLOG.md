@@ -125,3 +125,17 @@
 - **Static Audit (`scripts/static-audit.py`):** **PASSED — `71 Swift files, 27,982 lines, 223 public types, 0 collisions, 0 issues`**, 0 unguarded macOS APIs in `McFilesUI`.
 - **Status cadence preference recorded:** Owner prefers concise **Status · Progress · ETA** updates during active builds (temporary 15-min heartbeat canceled now that wave completed; permanent daily **09:00 IST** doc sync remains active).
 - **Open question for owner:** Confirm factory default keyboard preset — **Native macOS** (`Return` rename, `⌘O` open, `⌘Delete` trash) vs **Windows Explorer** (`F2` rename, `Return` open, `Delete` trash) — both presets are already built!
+
+## 2026-12-31 — Entry 012: Closed All 4 Reference Parity Gaps + Official App Icon
+- **Official App Icon (Owner Supplied):** Archived `docs/assets/mcfiles_official_app_icon.png` (three layered azure-to-cyan folders inside crisp frosted white squircle) and generated complete Xcode asset catalogs:
+  - `Apps/McFilesMac/Assets.xcassets/AppIcon.appiconset` (10 PNGs `16..1024`)
+  - `Apps/McFilesiOS/Assets.xcassets/AppIcon.appiconset` (`1024x1024` opaque RGB PNG)
+  - Wired `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` in `project.yml` and updated `DESIGN.md`.
+- **Drag-and-Drop Wired End-to-End:**
+  - Added safe `ExplorerStore.handleDrop(urls:to:)` (prevents self/descendant drops, never silently overwrites, respects Windows metadata hygiene).
+  - Wired SwiftUI `.draggable(item.url)` & `.dropDestination(for: URL.self)` on Details rows, Grid tiles, List rows, Compact tiles, Miller Columns, pane canvas, and Sidebar pinned/location rows.
+  - Wired AppKit `NSTableView` drag-and-drop (`registerForDraggedTypes([.fileURL])`, `pasteboardWriterForRow`, `validateDrop`, `acceptDrop`) for Finder ↔ McFiles interop.
+- **Misleading Label Fixed:** `SearchResultsView.swift` now displays `"Any Date"` (instead of misleading `"Last 30 Days"`) when `searchDateFilter == .anyTime`.
+- **Miller Columns View Added:** Added `FileViewMode.columns`, toolbar `Columns` option (`rectangle.split.3x1`), and `columnsView` (parent → current → selected folder preview).
+- **Keyboard Shortcuts Confirmed:** Owner confirmed keeping common/native macOS defaults (`macNative`) with preset switching inside App Settings (`windowsExplorer` optional).
+- **Next Recommended Milestone:** Run 1 manual `workflow_dispatch` GitHub Actions build on `macos-15` to compile all 7 Swift 6 modules, verify all 6 `Testing` suites, and confirm real macOS screenshots.

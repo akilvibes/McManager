@@ -1256,6 +1256,62 @@ public final class ExplorerStore {
         showToast("Copied \(urls.count) item\(urls.count == 1 ? "" : "s")")
     }
 
+    /// Safe drag-and-drop handler used by SwiftUI `.dropDestination` and AppKit `NSTableView`.
+    /// Blocks dropping a folder into itself or its own descendant, and copies non-destructively
+    /// via `uniqueDestinationURL` so existing files are never silently overwritten.
+    @discardableResult
+    public func handleDrop(urls: [URL], to destinationDir: URL) -> Bool {
+        let destStd = destinationDir.standardizedFileURL
+        let validSources = urls
+            .map(\.standardizedFileURL)
+            .filter { src in
+                guard src != destStd, src.deletingLastPathComponent() != destStd else { return false }
+                let destPath = destStd.path.hasSuffix("/") ? destStd.path : destStd.path + "/"
+                let srcPath = src.path.hasSuffix("/") ? src.path : src.path + "/"
+                return !destPath.hasPrefix(srcPath)
+            }
+        guard !validSources.isEmpty else { return false }
+
+        let prevClipboard = clipboardURLs
+        let prevCut = clipboardIsCut
+        clipboardURLs = validSources
+        clipboardIsCut = false
+        let destTabURL = tabs[safeActiveTabIndex].currentURL
+        if destStd == destTabURL.standardizedFileURL {
+            pasteIntoCurrentFolder()
+        } else {
+            // Non-blocking direct copy into dropped folder (sidebar/subfolder target).
+            let targetVolume = volume(containing: destStd)
+            let skipMeta = skipMacMetadataOnWindowsDrives && (targetVolume?.filesystemType.prefersMetadataHygiene ?? false)
+            Task {
+                var copied = 0
+                for src in validSources {
+                    if skipMeta && WindowsFilenameSanitizer.isMacMetadataFile(named: src.lastPathComponent) {
+                        continue
+                    }
+                    let preferred = (targetVolume?.filesystemType.prefersMetadataHygiene ?? false)
+                        ? WindowsFilenameSanitizer.sanitize(src.lastPathComponent)
+                        : src.lastPathComponent
+                    let dest = Self.uniqueDestinationURL(in: destStd, preferredName: preferred)
+                    let ok: Bool = await Task.detached(priority: .userInitiated) {
+                        do {
+                            try FileManager.default.copyItem(at: src, to: dest)
+                            return true
+                        } catch {
+                            return false
+                        }
+                    }.value
+                    if ok { copied += 1 }
+                }
+                showToast("Copied \(copied) of \(validSources.count) item(s) to \(PaneState.displayTitle(for: destStd))")
+                refresh()
+            }
+        }
+        clipboardURLs = prevClipboard
+        clipboardIsCut = prevCut
+        return true
+    }
+
     public func pasteIntoCurrentFolder() {
         guard !clipboardURLs.isEmpty else { return }
         let sources = clipboardURLs

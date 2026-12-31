@@ -173,7 +173,7 @@ public struct SearchResultsView: View {
             }
         } label: {
             filterPillLabel(
-                store.searchDateFilter == .anyTime ? "Last 30 Days" : store.searchDateFilter.displayName,
+                store.searchDateFilter == .anyTime ? "Any Date" : store.searchDateFilter.displayName,
                 isActive: store.searchDateFilter != .anyTime,
                 mutedPlaceholder: store.searchDateFilter == .anyTime
             )

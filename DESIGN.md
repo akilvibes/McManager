@@ -74,8 +74,9 @@
 
 ## 5. Iconography & Brand Marks
 - **UI Icons:** Single consistent outline family (**SF Symbols**, outline/regular weight by default, filled only for active/selected indicators).
-- **App Icon Variants (`docs/assets/brand/brand-style-guide.png` & `docs/assets/mcfiles_app_icon.jpg`):**
-  - Primary McFiles icon: Layered translucent azure folder + exposed NVMe gold pins + emerald health dot (`mcfiles_app_icon.jpg`).
+- **App Icon Variants (`docs/assets/mcfiles_official_app_icon.png` & `docs/assets/brand/brand-style-guide.png`):**
+  - **Official App Icon (Owner Selected):** Three layered azure-to-cyan folders with subtle wave highlights inside a crisp frosted white macOS/iOS squircle — generated directly into `Apps/McFilesMac/Assets.xcassets/AppIcon.appiconset` (10 PNGs `16..1024`) and `Apps/McFilesiOS/Assets.xcassets/AppIcon.appiconset` (`1024x1024` RGB).
+  - Earlier exploration archived at `docs/assets/mcfiles_app_icon.jpg` (dark NVMe concept).
   - Secondary flat/brand marks documented in `brand-style-guide.png`: Default, Filled, Monochrome, Dark Mode, Mark Only, Outline, Minimal.
 - **Quick Access Tile Accents:** Documents (`#007AFF`), Pictures (`#AF52DE`), Downloads (`#34C759`), Music (`#FF9500`).
 

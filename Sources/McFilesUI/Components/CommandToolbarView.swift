@@ -406,6 +406,7 @@ public struct CommandToolbarView: View {
         case .grid: return "Grid"
         case .list: return "List"
         case .compact: return "Compact"
+        case .columns: return "Columns"
         }
     }
 
@@ -415,6 +416,7 @@ public struct CommandToolbarView: View {
         case .grid: return "square.grid.2x2"
         case .list: return "list.bullet"
         case .compact: return "list.dash"
+        case .columns: return "rectangle.split.3x1"
         }
     }
 

@@ -260,6 +260,9 @@ public struct SidebarView: View {
                 store.removeBookmark(url)
             }
         }
+        .dropDestination(for: URL.self) { droppedURLs, _ in
+            store.handleDrop(urls: droppedURLs, to: url)
+        }
     }
 
     private func sidebarLocationRow(title: String, systemImage: String, url: URL) -> some View {
@@ -278,6 +281,9 @@ public struct SidebarView: View {
             RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
                 .fill(isActive ? ExplorerTokens.accentSoft(for: store.accentColor, colorScheme: colorScheme) : Color.clear)
         )
+        .dropDestination(for: URL.self) { droppedURLs, _ in
+            store.handleDrop(urls: droppedURLs, to: url)
+        }
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 

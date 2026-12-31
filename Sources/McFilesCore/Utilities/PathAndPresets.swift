@@ -17,6 +17,7 @@ public enum FileViewMode: String, Sendable, Codable, CaseIterable {
     case grid
     case list
     case compact
+    case columns
 }
 
 /// Single breadcrumb segment displayed in the unified Omnibar.

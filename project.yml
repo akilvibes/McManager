@@ -36,6 +36,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.mcfiles.app
         INFOPLIST_FILE: Apps/McFilesMac/Info.plist
         CODE_SIGN_ENTITLEMENTS: Apps/McFilesMac/McFilesMac.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
     dependencies:
@@ -69,6 +70,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.mcfiles.ios
         INFOPLIST_FILE: Apps/McFilesiOS/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
       - package: McFilesPackage

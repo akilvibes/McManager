@@ -156,10 +156,15 @@ public struct FileBrowserPaneView: View {
                     listView
                 case .compact:
                     compactView
+                case .columns:
+                    columnsView
                 }
             }
         }
         .background(ExplorerTokens.surface(for: colorScheme))
+        .dropDestination(for: URL.self) { droppedURLs, _ in
+            store.handleDrop(urls: droppedURLs, to: pane.currentURL)
+        }
         .onChange(of: store.renameRequestToken) { _, _ in
             guard isFocusedSlot,
                   store.selectedItems.count == 1,
@@ -291,6 +296,11 @@ public struct FileBrowserPaneView: View {
         }
         .contextMenu {
             itemContextMenu(for: item)
+        }
+        .draggable(item.url)
+        .dropDestination(for: URL.self) { droppedURLs, _ in
+            guard item.isDirectoryLike else { return false }
+            return store.handleDrop(urls: droppedURLs, to: item.url)
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -446,6 +456,11 @@ public struct FileBrowserPaneView: View {
                     .contextMenu {
                         itemContextMenu(for: item)
                     }
+                    .draggable(item.url)
+                    .dropDestination(for: URL.self) { droppedURLs, _ in
+                        guard item.isDirectoryLike else { return false }
+                        return store.handleDrop(urls: droppedURLs, to: item.url)
+                    }
                 }
             }
             .padding(ExplorerTokens.spaceSM)
@@ -485,10 +500,159 @@ public struct FileBrowserPaneView: View {
                     .contextMenu {
                         itemContextMenu(for: item)
                     }
+                    .draggable(item.url)
+                    .dropDestination(for: URL.self) { droppedURLs, _ in
+                        guard item.isDirectoryLike else { return false }
+                        return store.handleDrop(urls: droppedURLs, to: item.url)
+                    }
                 }
             }
             .padding(ExplorerTokens.spaceSM)
         }
+    }
+
+    // MARK: - Columns View (Miller Columns: Parent -> Current -> Selected Folder Preview)
+    private var columnsView: some View {
+        let parentURL = pane.currentURL.deletingLastPathComponent()
+        let selectedFolder = items.first { pane.selectedIDs.contains($0.id) && $0.isDirectoryLike }
+        return ScrollView(.horizontal, showsIndicators: true) {
+            HStack(spacing: 0) {
+                if parentURL.standardizedFileURL != pane.currentURL.standardizedFileURL {
+                    millerBreadcrumbColumn(title: PaneState.displayTitle(for: parentURL), url: parentURL, isCurrent: false)
+                    Divider().overlay(ExplorerTokens.divider(for: colorScheme))
+                }
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(pane.title)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                    Divider().overlay(ExplorerTokens.divider(for: colorScheme))
+                    ScrollView {
+                        LazyVStack(spacing: 1) {
+                            ForEach(items) { item in
+                                let isSelected = pane.selectedIDs.contains(item.id)
+                                HStack(spacing: 8) {
+                                    FileTypeBadgeIcon(item: item, size: 16)
+                                    Text(item.displayName)
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(isSelected ? .white : ExplorerTokens.textPrimary(for: colorScheme))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if item.isDirectoryLike {
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption2)
+                                            .foregroundStyle(isSelected ? .white.opacity(0.85) : ExplorerTokens.textSecondary(for: colorScheme))
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(isSelected ? store.accentColor : Color.clear)
+                                )
+                                .opacity(itemOpacity(for: item))
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) {
+                                    store.focusedPaneSlot = slot
+                                    store.openItem(item, in: slot)
+                                }
+                                .onTapGesture(count: 1) {
+                                    handleSingleTap(item: item)
+                                }
+                                .contextMenu {
+                                    itemContextMenu(for: item)
+                                }
+                                .draggable(item.url)
+                                .dropDestination(for: URL.self) { droppedURLs, _ in
+                                    guard item.isDirectoryLike else { return false }
+                                    return store.handleDrop(urls: droppedURLs, to: item.url)
+                                }
+                            }
+                        }
+                        .padding(6)
+                    }
+                }
+                .frame(width: 240)
+                .background(ExplorerTokens.surface(for: colorScheme))
+
+                if let selectedFolder {
+                    Divider().overlay(ExplorerTokens.divider(for: colorScheme))
+                    millerBreadcrumbColumn(title: selectedFolder.displayName, url: selectedFolder.url, isCurrent: false)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .leading)
+        }
+        .background(ExplorerTokens.background(for: colorScheme))
+    }
+
+    private func millerBreadcrumbColumn(title: String, url: URL, isCurrent: Bool) -> some View {
+        let previewEntries = ((try? FileManager.default.contentsOfDirectory(
+            at: url,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: store.showHiddenFiles ? [] : [.skipsHiddenFiles]
+        )) ?? []).sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }.prefix(80)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                    .lineLimit(1)
+                Spacer()
+                if !isCurrent {
+                    Button("Open") {
+                        store.navigate(to: url, in: slot)
+                    }
+                    .font(.caption2.weight(.medium))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(store.accentColor)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            Divider().overlay(ExplorerTokens.divider(for: colorScheme))
+            ScrollView {
+                LazyVStack(spacing: 1) {
+                    ForEach(Array(previewEntries), id: \.self) { entryURL in
+                        let isDir = (try? entryURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                        Button {
+                            if isDir {
+                                store.navigate(to: entryURL, in: slot)
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: isDir ? "folder.fill" : "doc")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(isDir ? store.accentColor : ExplorerTokens.textSecondary(for: colorScheme))
+                                Text(entryURL.lastPathComponent)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                if isDir {
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption2)
+                                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .dropDestination(for: URL.self) { droppedURLs, _ in
+                            guard isDir else { return false }
+                            return store.handleDrop(urls: droppedURLs, to: entryURL)
+                        }
+                    }
+                }
+                .padding(6)
+            }
+        }
+        .frame(width: 220)
+        .background(ExplorerTokens.background(for: colorScheme))
     }
 
     // MARK: - Empty / Error States

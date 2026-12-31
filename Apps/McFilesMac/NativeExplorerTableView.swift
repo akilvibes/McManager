@@ -21,6 +21,7 @@ struct NativeExplorerTableView: NSViewRepresentable {
     let onCopyPath: (FileItem) -> Void
     let onProperties: (FileItem) -> Void
     let onTrash: (FileItem) -> Void
+    var onDropURLs: (([URL], URL?) -> Bool)?
 
     private enum ColumnID {
         static let name = NSUserInterfaceItemIdentifier("name")
@@ -83,6 +84,9 @@ struct NativeExplorerTableView: NSViewRepresentable {
         let menu = NSMenu()
         menu.delegate = context.coordinator
         tableView.menu = menu
+        tableView.registerForDraggedTypes([.fileURL])
+        tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: false)
+        tableView.setDraggingSourceOperationMask([.copy, .move], forLocal: true)
 
         scrollView.documentView = tableView
         context.coordinator.tableView = tableView
@@ -188,6 +192,50 @@ struct NativeExplorerTableView: NSViewRepresentable {
                 cachedItems.indices.contains(row) ? cachedItems[row].id : nil
             })
             parent.onSelectionChange(selected)
+        }
+
+        func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+            guard cachedItems.indices.contains(row) else { return nil }
+            return cachedItems[row].url as NSURL
+        }
+
+        func tableView(
+            _ tableView: NSTableView,
+            validateDrop info: NSDraggingInfo,
+            proposedRow row: Int,
+            proposedDropOperation dropOperation: NSTableView.DropOperation
+        ) -> NSDragOperation {
+            guard parent.onDropURLs != nil,
+                  info.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) else {
+                return []
+            }
+            if dropOperation == .on, cachedItems.indices.contains(row), !cachedItems[row].isDirectoryLike {
+                tableView.setDropRow(-1, dropOperation: .on)
+            }
+            return .copy
+        }
+
+        func tableView(
+            _ tableView: NSTableView,
+            acceptDrop info: NSDraggingInfo,
+            row: Int,
+            dropOperation: NSTableView.DropOperation
+        ) -> Bool {
+            guard let handler = parent.onDropURLs,
+                  let urls = info.draggingPasteboard.readObjects(
+                      forClasses: [NSURL.self],
+                      options: [.urlReadingFileURLsOnly: true]
+                  ) as? [URL],
+                  !urls.isEmpty else {
+                return false
+            }
+            let targetDir: URL?
+            if dropOperation == .on, cachedItems.indices.contains(row), cachedItems[row].isDirectoryLike {
+                targetDir = cachedItems[row].url
+            } else {
+                targetDir = nil
+            }
+            return handler(urls, targetDir)
         }
 
         func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
