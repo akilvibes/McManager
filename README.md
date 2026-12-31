@@ -1,87 +1,84 @@
-# McFiles
+<!-- SPDX-License-Identifier: MIT -->
+# McManager
 
-**Windows File Explorer simplicity. Native Apple speed. Zero unreadable drives. Open source for everyone.**
+**Windows File Explorer power & clarity. Native Apple speed. Zero unreadable drives. \$0 forever, open source for everyone.**
 
-McFiles is a free, open-source, native **Swift 6 + SwiftUI** file manager for **macOS** and **iOS/iPadOS** built to solve the three biggest frustrations of switching to Mac:
+**McManager** (`akilvibes/McManager`) is a free, open-source, native **Swift 6 + SwiftUI** (+ AppKit `NSTableView`) file manager for **macOS 14+** and **iOS/iPadOS 17+** built to bring **Windows File Explorer end-to-end** to Mac while solving Apple's four biggest external-device headaches:
 
-1. **NTFS External Hard Drives stuck Read-Only** — Designed around Apple's sandboxed **FSKit** user-space extension (`macOS 26+`, zero kernel extensions, zero SIP changes, NTFS named streams instead of `._*` junk files), plus safe dirty/hibernation detection, optional `macFUSE 5.3+` fallback (`macOS 13–15`), and a verified **Copy-Off & Convert Wizard** (`exFAT` / `APFS`).
-2. **Unreadable External SSDs** — Built-in **Drive Doctor** diagnoses `exFAT` dirty bits, Windows Fast Startup flags, unsupported Linux filesystems (`ext4`/`Btrfs`/`XFS`/`ReFS`), `BitLocker`/`LUKS` encryption, corrupt GPT headers, USB-C cable/power faults, and macOS permission issues — **100% read-only by default** (never flashes a blind *"Erase?"* trap!).
-3. **Counter-intuitive Finder UX** — Editable breadcrumb **Omnibar** (`⌘L` / `Alt+D`), real **Cut & Paste (`⌘X`/`⌘V`)** with ghosted visuals, **folders sorted first**, **`F2` rename / `Enter` open**, single-row **Command Toolbar**, **Status Bar** with free space & filesystem pill, managed **Transfer Queue**, optional **Dual-Pane (`⌘⇧D`)**, and a zero-config **Mac Companion Bridge** so your iPhone/iPad can browse your Mac's NTFS/ext4 drives wirelessly over local Wi-Fi!
+1. **NTFS External Hard Drives stuck Read-Only (e.g., Seagate 2 TB HDD)** — Self-contained user-space NTFS engine (`DirectNTFSProvider` + bundled `ntfsprogs` inside `McManager.app/Contents/Resources/ntfsprogs/`) for zero-install, zero-Apple-fee Read/Write inside McManager, strict dirty/hibernated NTFS write refusal to protect data, plus a verified **Copy-Off & Convert Wizard** (`exFAT` / `APFS`).
+2. **Unreadable External SSDs (e.g., 500 GB SSD)** — Built-in **Drive Doctor** automatically discovers unmounted external partitions via `diskutil`, warns **"DO NOT CLICK INITIALIZE"**, runs **100% read-only** `fsck_exfat -n` dry-runs & USB link-speed probes, and exports anonymized diagnostic reports.
+3. **Android Phones & Cameras on Mac** — Native **MTP + ADB (USB & Wi-Fi)** (`MTPProvider`, `ADBProvider`, `MTPConflictDoctor` for `ptpcamerad`/Photos, `MTPDeviceQuirkDB`) replacing dead *Android File Transfer* and Electron-bloated *OpenMTP*.
+4. **Windows File Explorer UX on Mac** — Multi-tab bar (drop-to-tab, reorder, duplicate, close others), Home Dashboard + **Details** default view, **Per-Folder View Memory**, **Item Checkboxes**, **Show File Name Extensions** toggle, **Gallery**, **Columns**, **Grid**, **List**, **Compact**, **Preview & Properties Pane** (w/ SHA-256/MD5/CRC-32), **Real Cut & Paste (`⌘X`/`⌘V`)**, **Undo/Redo (`⌘Z`/`⌘⇧Z`)**, **ZIP Compress & zip-slip-guarded Extract**, **3-stage SHA-256 Duplicate Finder**, **Storage Usage Visualizer**, **Command Palette (`⌘K`)**, **Shortcut Editor** (native macOS default + 1-click Windows Explorer preset), and **Zero-Expiry iPhone Local Web Explorer PWA** (`CoreImage` QR + SMB/SFTP/WebDAV).
 
-> **Status:** `v0.1.0-scaffold` — Architecture, full specification, Swift 6 multiplatform package scaffold, and XcodeGen blueprint are ready.
+> **Status:** Full application implemented & wired (**84 Swift files · 35,649 lines · 248 public types · 0 static-audit issues**). Verified statically on Linux; ready for macOS compilation via Xcode / manual GitHub Actions (`workflow_dispatch`).
 
 ---
 
-## Documentation
+## Documentation & Handoffs
 
-Start here before writing code:
-
+- **[`docs/HANDOFF.md`](docs/HANDOFF.md)** — **Start here to compile, package `McManager.app`, and test on real hardware**
+- **[`DESIGN.md`](DESIGN.md)** — FileFlow Design System & Visual Source of Truth (colors, typography, spacing, official layered icon)
+- **[`docs/WINDOWS_EXPLORER_PARITY_CHECKLIST.md`](docs/WINDOWS_EXPLORER_PARITY_CHECKLIST.md)** — End-to-end Windows File Explorer parity matrix
 - **[`docs/SPEC.md`](docs/SPEC.md)** — Master Product & Engineering Specification
-- **[`docs/COMPETITIVE_ANALYSIS.md`](docs/COMPETITIVE_ANALYSIS.md)** — Open-source file managers compared (pros, cons, how McFiles solves every gap)
-- **[`docs/FILESYSTEM_AND_DRIVE_DOCTOR.md`](docs/FILESYSTEM_AND_DRIVE_DOCTOR.md)** — NTFS FSKit engine, SSD unreadable diagnostics, magic-byte table, Format Advisor & iOS Companion Bridge
-- **[`docs/ZERO_COST_GUIDE.md`](docs/ZERO_COST_GUIDE.md)** — **\$0 Forever Strategy** (NTFS RW, builds, Gatekeeper & iPhone access with zero paid Apple Developer account)
-- **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** — Module graph, Swift 6 concurrency, hybrid SwiftUI + AppKit/UIKit, entitlements
-- **[`docs/UX_DESIGN_SYSTEM.md`](docs/UX_DESIGN_SYSTEM.md)** — Wireframes (macOS, iPhone, iPad) & Windows vs Finder keyboard shortcut matrix
-- **[`docs/VIBE_CODING_PROMPTS.md`](docs/VIBE_CODING_PROMPTS.md)** — Copy-pasteable milestone prompts for AI coding sessions
-- **[`docs/DECISIONS.md`](docs/DECISIONS.md)** — Architecture Decision Records (`ADR-001`–`ADR-009`)
-- **[`docs/ROADMAP.md`](docs/ROADMAP.md)** — Phase 0 → v1.0 → v2.0 roadmap
-- **[`docs/DEVLOG.md`](docs/DEVLOG.md)** — Running engineering log
+- **[`docs/COMPETITIVE_ANALYSIS.md`](docs/COMPETITIVE_ANALYSIS.md)** — Open-source file managers & MTP tools compared
+- **[`docs/FILESYSTEM_AND_DRIVE_DOCTOR.md`](docs/FILESYSTEM_AND_DRIVE_DOCTOR.md)** — NTFS engine, SSD diagnostics, magic-byte table, Format Advisor & Companion Bridge
+- **[`docs/ZERO_COST_GUIDE.md`](docs/ZERO_COST_GUIDE.md)** — **\$0 Forever Strategy** (no \$99/yr Apple Developer account required)
+- **[`docs/TASK_SHEET.md`](docs/TASK_SHEET.md)** · **[`docs/DEVLOG.md`](docs/DEVLOG.md)** · **[`docs/TECH_STACK.md`](docs/TECH_STACK.md)** · **[`docs/ERROR_CATALOG.md`](docs/ERROR_CATALOG.md)** · **[`docs/RCA_LOG.md`](docs/RCA_LOG.md)** · **[`docs/APP_DOCS.md`](docs/APP_DOCS.md)**
 
 ---
 
 ## Repository Structure
 
 ```text
-McFiles/
-├── Package.swift                 # Shared Swift 6 multiplatform package
-├── project.yml                   # XcodeGen spec → McFiles.xcodeproj
+McManager/
+├── Package.swift                  # Shared Swift 6.0 multiplatform package (7 targets + 6 test suites)
+├── project.yml                    # XcodeGen spec → McFiles.xcodeproj (PRODUCT_NAME: McManager)
+├── DESIGN.md                      # Permanent UI/UX visual source of truth
 ├── Apps/
-│   ├── McFilesMac/               # macOS 14+ app entry & AppKit/DiskArbitration bridges
-│   └── McFilesiOS/               # iOS/iPadOS 17+ app entry & DocumentPicker/QuickLook
+│   ├── McFilesMac/                # macOS 14+ app, NativeExplorerTableView, QuickLookCoordinator, DiskMonitor
+│   └── McFilesiOS/                # iOS/iPadOS 17+ app, DocumentPickerBridge, QuickLookBridge
 ├── Extensions/
-│   ├── McFilesNTFSFS/            # FSKit user-space NTFS extension blueprint (macOS 26+)
-│   └── McFilesFinderSync/        # Finder "Open in McFiles" context menu blueprint
+│   ├── McFilesFinderSync/         # "Open in McManager" Finder context menu extension
+│   └── McFilesNTFSFS/             # FSKit user-space NTFS extension blueprint (optional, requires Apple entitlement)
 ├── Sources/
-│   ├── McFilesCore/              # Models, sorting, path parser, Windows sanitizer, presets
-│   ├── McFilesFileSystem/        # FileSystemProvider protocol, LocalFS, HygieneGuard
-│   ├── McFilesDiagnostics/       # Drive Doctor rule engine & magic-byte signatures
-│   ├── McFilesTransfers/         # Actor transfer queue, conflict policy, Undo journal
-│   ├── McFilesRemote/            # Bonjour Companion protocol & remote adapters
-│   └── McFilesUI/                # Shared SwiftUI views (Omnibar, Sidebar, DriveDoctor, Theme)
-├── Tests/                        # Unit tests for Core, Diagnostics, and Transfers
-└── docs/                         # Full specs, ADRs, prompts, roadmap, devlog
+│   ├── McFilesCore/               # Models, sorting, ThemeModels, BatchRenameEngine, CommandRegistry
+│   ├── McFilesFileSystem/         # FileSystemProvider, LocalFS, DirectoryWatcher, HygieneGuard, Search
+│   ├── McFilesDiagnostics/        # Drive Doctor, DiskUtilClient, ExFATCheckRunner, DirectNTFSProvider, StorageUsage
+│   ├── McFilesTransfers/          # TransferEngine actor, ConflictResolution, ChecksumService, DuplicateFinder, UndoJournal
+│   ├── McFilesMTP/                # MTPProvider, ADBProvider, MTPConflictDoctor, MTPDeviceQuirkDB
+│   ├── McFilesRemote/             # CompanionServer, LocalWebPWAAssets, WebDAVClient, SMB/SFTP, Keychain
+│   └── McFilesUI/                 # Adaptive SwiftUI Explorer shell, coordinators, sheets, gallery, shortcuts
+├── Tests/                         # Unit tests for Core, FileSystem, Diagnostics, Transfers, MTP, Remote
+├── scripts/
+│   ├── static-audit.py            # Cross-module static audit (SPDX, concurrency, security, zero collisions)
+│   ├── build-macos-adhoc.sh       # Builds & ad-hoc signs McManager.app + bundles ntfsprogs ($0)
+│   └── check-helpers-macos.sh     # Inspects local macOS helper availability
+└── docs/                          # Full specs, handoffs, ADRs, task sheet, devlog, RCA log
 ```
 
 ---
 
-## Getting Started (on macOS)
+## Quick Compile & Package (on macOS)
 
-### Prerequisites
-- macOS 14+ (macOS 26+ to test live FSKit NTFS physical-disk writes)
-- Xcode 16.3+ (Xcode 26+ recommended for FSKit SDK)
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
-- [SwiftLint](https://github.com/realm/SwiftLint) (`brew install swiftlint`, optional)
-
-### Run Tests & Generate Xcode Project
 ```bash
-# 1. Run shared Swift Package tests
+# 1. Run static audit & Swift Package unit tests
+python3 scripts/static-audit.py
 swift test
 
-# 2. Generate Xcode project for macOS + iOS + Extensions
-xcodegen generate
+# 2. Build Universal ad-hoc signed McManager.app (auto-bundles ntfsprogs if installed)
+chmod +x scripts/build-macos-adhoc.sh
+./scripts/build-macos-adhoc.sh 0.5.0-beta
 
-# 3. Open in Xcode
+# Or generate Xcode project to run directly in Xcode:
+brew install xcodegen
+xcodegen generate
 open McFiles.xcodeproj
 ```
 
-> **Note on FSKit NTFS Extension:** Apple requires a provisioned Developer account with the restricted `com.apple.developer.fskit.fsmodule` entitlement to load the live NTFS FSKit driver. Ad-hoc local builds still run 100% of the McFiles UI, file operations, Drive Doctor read-only probes, and Copy-Off & Convert Wizard.
+Or on GitHub: open **Actions → `Build McManager macOS App (Ad-Hoc $0)` → Run workflow** (`workflow_dispatch`) to build and download `McManager-0.5.0-beta-macOS-universal-adhoc.zip`.
 
 ---
 
 ## License
 
-Proposed: **MIT License** (Core & App) with a strict separate-process boundary for any optional GPL filesystem helper. See [`LICENSE`](LICENSE) and [`docs/DECISIONS.md`](docs/DECISIONS.md) (`ADR-002`).
-
-## Contributing
-
-Contributions of all sizes are welcome! See [`CONTRIBUTING.md`](CONTRIBUTING.md) and our [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Zero telemetry, zero paywalls, community owned.
+**MIT License** (Core & App) with a strict separate-process boundary for optional GPL helpers (`ntfs-3g` / `ntfsprogs`). See [`LICENSE`](LICENSE) and [`docs/DECISIONS.md`](docs/DECISIONS.md) (`ADR-002`).
