@@ -139,3 +139,9 @@
 - **Miller Columns View Added:** Added `FileViewMode.columns`, toolbar `Columns` option (`rectangle.split.3x1`), and `columnsView` (parent → current → selected folder preview).
 - **Keyboard Shortcuts Confirmed:** Owner confirmed keeping common/native macOS defaults (`macNative`) with preset switching inside App Settings (`windowsExplorer` optional).
 - **Next Recommended Milestone:** Run 1 manual `workflow_dispatch` GitHub Actions build on `macos-15` to compile all 7 Swift 6 modules, verify all 6 `Testing` suites, and confirm real macOS screenshots.
+
+## 2026-12-31 — Entry 013: Deep Wiring & Feature Gap Audit (`GAP_AUDIT_AND_PLAN.md`)
+- Audited `Sources/McFilesUI/` + `Apps/` against all 34 backend services.
+- **Key finding:** Only **4/34** backend services are wired into the UI (`DuplicateFinderService`, `StorageUsageAnalyzer`, `FileSorter`, `WindowsFilenameSanitizer`). **30/34** built backend services sit disconnected; `ExplorerStore` still uses 21 direct `FileManager.default` calls, and `NativeExplorerTableView` is unmounted.
+- Also cataloged **15 missing/partial feature-level items** (Conflict Resolution sheet, ZIP Extract UI w/ zip-slip guard, per-command Shortcut Recorder, real SMB/SFTP/WebDAV network clients, Trash Restore, Grouping, Empty Folder Finder, Gallery/thumbnail slider, Saved Searches, macOS `QLPreviewPanel`, real `CIQRCodeGenerator` QR code, Git badges, localization `.xcstrings`, helper packaging, real-hardware QA).
+- Published prioritized 6-sprint plan in [`docs/GAP_AUDIT_AND_PLAN.md`](GAP_AUDIT_AND_PLAN.md): **S1** (Green macOS CI compile) → **S2** (Core actor wiring) → **S3** (Drive Doctor / NTFS / MTP wiring) → **S4** (Companion PWA / QR / Remote wiring) → **S5** (Power UX gaps + `NSTableView` + Shortcut editor) → **S6** (\$0 Release `.zip` + real-hardware QA).
