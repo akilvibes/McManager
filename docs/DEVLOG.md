@@ -80,9 +80,13 @@
 - Created [`docs/TEAM_CHARTER.md`](TEAM_CHARTER.md) proposing **15 agents total** (2 coordinators + 13 specialists deployed in 2 waves: **8 in Wave 1 MVP**, **5+ in Wave 2 Differentiators**).
 - Awaiting owner approval on staffing plan, repo write permission (`akilvibes/McManager`), repo visibility (public vs private for free macOS CI), and license confirmation.
 
+## 2026-12-31 — Entry 008: Repo Connected & Pushed to `akilvibes/McManager`
+- Root cause of earlier HTTP 403 resolved: moved conversation into a new Antigravity project (`McManager`) and attached `akilvibes/McManager` as a project resource so the scoped GitHub token includes it.
+- Integrated GitHub's initial commit (`38d31cd`, default `README.md`) cleanly with `--allow-unrelated-histories -s ours`.
+- Pushed complete spec suite, **\$0 Forever Strategy**, Explorer UX + native macOS shortcuts, OpenMTP/AFT feature mapping, Swift 6 multiplatform scaffold, unit tests, CI, and Alex/Alexandria charter to `https://github.com/akilvibes/McManager` (`main`).
+
 ### Open Decisions Pending User Input
 1. **Approve staffing proposal** (Wave 1: 8 specialists first, then Wave 2).
-2. **GitHub write access:** Grant **Contents: Read & write** on `akilvibes/McManager` so local `main` commits can be pushed.
-3. **Repo visibility:** Public (unlocks **\$0 unlimited GitHub Actions `macos-15` CI**) vs Private.
-4. **License:** Confirm `MIT + isolated GPL helper boundary` (`ADR-002`) vs `GPL-3.0-or-later`.
-5. **Wave 1 MVP cut check:** Confirm Alexandria's devil's-advocate cut (ship Explorer + Drive Doctor + exFAT Wizard + safe Copy/Move FIRST before Direct NTFS / MTP / iOS PWA).
+2. **Repo visibility:** Public (unlocks **\$0 unlimited GitHub Actions `macos-15` CI**) vs Private.
+3. **License:** Confirm `MIT + isolated GPL helper boundary` (`ADR-002`) vs `GPL-3.0-or-later`.
+4. **Wave 1 MVP cut check:** Confirm Alexandria's devil's-advocate cut (**PWA before native iOS app**; ship Explorer + Drive Doctor + exFAT Wizard + safe Copy/Move FIRST).
