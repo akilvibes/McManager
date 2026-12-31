@@ -584,6 +584,9 @@ public final class ExplorerStore {
 
         if seedDefaultVolumes {
             self.volumes = Self.discoverInitialVolumes()
+            Task { @MainActor [weak self] in
+                await self?.refreshDiskInventoryFromDiagnostics()
+            }
         }
         syncAppPreferences()
         loadHomeDashboard()
@@ -1270,7 +1273,21 @@ public final class ExplorerStore {
         }
     }
 
-    // MARK: - File Operations
+    // MARK: - File Operations (with $0 DirectNTFSProvider Routing)
+    public func directNTFSProviderIfNeeded(for url: URL) -> DirectNTFSProvider? {
+        guard let vol = volume(containing: url),
+              vol.filesystemType == .ntfs,
+              vol.mountAccess == .readOnlyNativeNTFS,
+              vol.bsdIdentifier != nil else {
+            return nil
+        }
+        let status = hardwareDiagnostics.ntfsDriverStatus ?? hardwareDiagnostics.detectNTFSDrivers()
+        guard status.ntfs3gPath != nil || !status.ntfsProgsAvailable.isEmpty else {
+            return nil
+        }
+        return hardwareDiagnostics.makeDirectNTFSProvider(for: vol)
+    }
+
     public func createFolder(named rawName: String) {
         let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -1281,8 +1298,12 @@ public final class ExplorerStore {
 
         Task {
             do {
-                try await backend.createDirectory(at: target)
-                await backend.recordUndo(UndoRecord(kind: .createDirectory, destinationURL: target))
+                if let ntfs = directNTFSProviderIfNeeded(for: target) {
+                    try await ntfs.createDirectory(at: target)
+                } else {
+                    try await backend.createDirectory(at: target)
+                    await backend.recordUndo(UndoRecord(kind: .createDirectory, destinationURL: target))
+                }
                 refreshAllVisiblePanes()
                 setSelection([target])
                 showToast("Created folder \"\(target.lastPathComponent)\"")
@@ -1302,8 +1323,12 @@ public final class ExplorerStore {
 
         Task {
             do {
-                try await backend.createFile(at: target, contents: contents)
-                await backend.recordUndo(UndoRecord(kind: .createFile, destinationURL: target))
+                if let ntfs = directNTFSProviderIfNeeded(for: target) {
+                    try await ntfs.createFile(at: target, contents: contents)
+                } else {
+                    try await backend.createFile(at: target, contents: contents)
+                    await backend.recordUndo(UndoRecord(kind: .createFile, destinationURL: target))
+                }
                 refreshAllVisiblePanes()
                 setSelection([target])
                 showToast("Created \"\(target.lastPathComponent)\"")
@@ -1322,8 +1347,13 @@ public final class ExplorerStore {
 
         Task {
             do {
-                let destination = try await backend.rename(at: source, to: finalName)
-                await backend.recordUndo(UndoRecord(kind: .rename, sourceURL: source, destinationURL: destination))
+                let destination: URL
+                if let ntfs = directNTFSProviderIfNeeded(for: source) {
+                    destination = try await ntfs.rename(at: source, to: finalName)
+                } else {
+                    destination = try await backend.rename(at: source, to: finalName)
+                    await backend.recordUndo(UndoRecord(kind: .rename, sourceURL: source, destinationURL: destination))
+                }
                 refreshAllVisiblePanes()
                 setSelection([destination.standardizedFileURL])
                 showToast("Renamed to \"\(finalName)\"")
@@ -1700,6 +1730,91 @@ public final class ExplorerStore {
     // MARK: - Volumes & Drive Doctor
     public func updateVolumes(_ newVolumes: [VolumeInfo]) {
         volumes = newVolumes
+        Task { @MainActor [weak self] in
+            await self?.refreshDiskInventoryFromDiagnostics()
+        }
+    }
+
+    /// Queries `DiskUtilClient` (`diskutil list`) so mounted volumes receive their BSD identifier
+    /// (`disk2s1`) and unmounted/unreadable external SSDs/HDDs appear in Drive Doctor automatically.
+    public func refreshDiskInventoryFromDiagnostics() async {
+        _ = hardwareDiagnostics.detectNTFSDrivers()
+        let partitions = await hardwareDiagnostics.refreshDiskInventory()
+        guard !partitions.isEmpty else { return }
+
+        var merged: [VolumeInfo] = []
+        var matchedBSDs: Set<String> = []
+
+        for vol in volumes {
+            let mountPath = vol.mountURL?.standardizedFileURL.path
+            let matchedPart = partitions.first { part in
+                if let bsd = vol.bsdIdentifier, bsd == part.deviceIdentifier {
+                    return true
+                }
+                if let mp = mountPath, let partMP = part.mountPoint {
+                    return URL(fileURLWithPath: partMP).standardizedFileURL.path == mp
+                }
+                return false
+            }
+            if let matchedPart {
+                matchedBSDs.insert(matchedPart.deviceIdentifier)
+                let updated = VolumeInfo(
+                    id: vol.id,
+                    name: vol.name,
+                    mountURL: vol.mountURL,
+                    filesystemType: vol.filesystemType,
+                    mountAccess: vol.mountAccess,
+                    mediaKind: vol.mediaKind,
+                    totalBytes: vol.totalBytes,
+                    freeBytes: vol.freeBytes,
+                    isEjectable: vol.isEjectable,
+                    bsdIdentifier: matchedPart.deviceIdentifier,
+                    busDescription: vol.busDescription
+                )
+                merged.append(updated)
+            } else if vol.mountURL != nil {
+                merged.append(vol)
+            }
+        }
+
+        // Surface unmounted external partitions (e.g., unreadable 500GB SSD or unmounted NTFS)
+        for part in partitions where !part.isWholeDisk && part.mountPoint == nil && !matchedBSDs.contains(part.deviceIdentifier) {
+            let isExternal = (part.isExternal ?? false) || (part.isEjectable ?? false)
+            guard isExternal else { continue }
+            let rawContent = (part.content ?? "").lowercased()
+            // Skip tiny EFI / Microsoft Reserved partitions
+            if rawContent.contains("efi") || rawContent.contains("microsoft_reserved") || part.sizeBytes < 32_000_000 {
+                continue
+            }
+            let guessedFS: FilesystemType
+            if rawContent.contains("ntfs") || rawContent.contains("microsoft basic data") {
+                guessedFS = .ntfs
+            } else if rawContent.contains("exfat") {
+                guessedFS = .exFAT
+            } else if rawContent.contains("apfs") {
+                guessedFS = .apfs
+            } else {
+                guessedFS = .unknown
+            }
+            let displayName = (part.volumeName?.isEmpty == false ? part.volumeName : nil) ?? "Unmounted Disk (\(part.deviceIdentifier))"
+            merged.append(
+                VolumeInfo(
+                    id: "bsd-\(part.deviceIdentifier)",
+                    name: displayName,
+                    mountURL: nil,
+                    filesystemType: guessedFS,
+                    mountAccess: .unmounted,
+                    mediaKind: .externalSSD,
+                    totalBytes: max(0, part.sizeBytes),
+                    freeBytes: 0,
+                    isEjectable: true,
+                    bsdIdentifier: part.deviceIdentifier,
+                    busDescription: part.content
+                )
+            )
+        }
+
+        volumes = merged
     }
 
     public func openDriveDoctor(for volume: VolumeInfo? = nil) {
