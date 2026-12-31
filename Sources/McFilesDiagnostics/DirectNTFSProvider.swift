@@ -128,11 +128,21 @@ public enum NTFSDriverStatusDetector {
         executableExists: (String) -> Bool,
         directoryExists: (String) -> Bool
     ) -> NTFSDriverStatus {
-        let ntfs3gPath = knownNTFS3GPaths.first(where: executableExists)
+        var bundleDirs: [String] = []
+        if let resPath = Bundle.main.resourceURL?.appendingPathComponent("ntfsprogs").path {
+            bundleDirs.append(resPath)
+        }
+        if let execDir = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("ntfsprogs").path {
+            bundleDirs.append(execDir)
+        }
 
+        let allNTFS3GPaths = bundleDirs.map { "\($0)/ntfs-3g" } + knownNTFS3GPaths
+        let ntfs3gPath = allNTFS3GPaths.first(where: executableExists)
+
+        let allProgsDirs = bundleDirs + knownNTFSProgsDirectories
         var foundProgs: [String] = []
         var seenProgs = Set<String>()
-        for dir in knownNTFSProgsDirectories {
+        for dir in allProgsDirs {
             for prog in ntfsProgNames where !seenProgs.contains(prog) {
                 let path = "\(dir)/\(prog)"
                 if executableExists(path) {
@@ -468,6 +478,22 @@ public struct DirectNTFSProvider: FileSystemProvider, Sendable {
         let request = NTFSCommandRequest(
             executablePath: toolPath("ntfscp"),
             arguments: [device, tempURL.path, ntfsPath]
+        )
+        let result = try await executor.execute(request)
+        guard result.exitCode == 0 else {
+            let err = String(data: result.stderr, encoding: .utf8) ?? ""
+            throw DirectNTFSError.operationFailed(exitCode: result.exitCode, message: err)
+        }
+    }
+
+    /// Streams an existing local file directly onto the NTFS volume via `ntfscp` without loading it into RAM.
+    public func copyLocalFile(from sourceURL: URL, to destinationURL: URL) async throws {
+        try ensureWriteAllowed()
+        let device = try validatedDeviceIdentifier()
+        let ntfsPath = try relativeNTFSPath(for: destinationURL)
+        let request = NTFSCommandRequest(
+            executablePath: toolPath("ntfscp"),
+            arguments: [device, sourceURL.path, ntfsPath]
         )
         let result = try await executor.execute(request)
         guard result.exitCode == 0 else {

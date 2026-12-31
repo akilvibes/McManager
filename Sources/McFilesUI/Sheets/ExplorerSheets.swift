@@ -127,19 +127,16 @@ public struct DriveDoctorSheet: View {
                     .foregroundStyle(.secondary)
                 if volume.filesystemType == .ntfs && volume.mountAccess == .readOnlyNativeNTFS {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Enable $0 NTFS Read/Write:")
+                        Text("Built-In NTFS Read/Write:")
                             .font(.caption.weight(.semibold))
                         if ntfs.ntfs3gPath != nil || !ntfs.ntfsProgsAvailable.isEmpty {
-                            Text("✓ `ntfs-3g / ntfsprogs` detected — McFiles can create folders/files/rename via isolated DirectNTFSProvider.")
+                            Text("✓ Built-in user-space NTFS engine active — McFiles can write, rename, and delete files on this drive.")
                                 .font(.caption2)
                                 .foregroundStyle(.green)
                         } else {
-                            Text("Option A (Native Finder + McFiles RW): Install free **NTFSTool** from the Mac App Store (macOS 15.6+ FSKit).")
+                            Text("Bundle `ntfsprogs` during the macOS app build for zero-install NTFS writes inside McFiles, or use Copy-Off & Convert to exFAT for permanent native Mac + Windows RW.")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                            Text("Option B (Terminal / McFiles Direct RW): `brew install ntfs-3g`")
-                                .font(.caption2.monospaced())
-                                .textSelection(.enabled)
                         }
                     }
                     .padding(.top, 4)

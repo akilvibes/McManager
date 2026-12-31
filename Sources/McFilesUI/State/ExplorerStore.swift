@@ -1547,6 +1547,31 @@ public final class ExplorerStore {
                 return
             }
 
+            if let ntfs = directNTFSProviderIfNeeded(for: destinationDir) {
+                var completed = 0
+                var lastErr: String?
+                for src in filteredSources {
+                    let preferredName = WindowsFilenameSanitizer.sanitize(src.lastPathComponent)
+                    let dest = Self.uniqueDestinationURL(in: destinationDir, preferredName: preferredName)
+                    do {
+                        try await ntfs.copyLocalFile(from: src, to: dest)
+                        if isCut {
+                            try await backend.remove(at: src, moveToTrash: false)
+                        }
+                        completed += 1
+                    } catch {
+                        lastErr = error.localizedDescription
+                    }
+                }
+                refreshAllVisiblePanes()
+                if let lastErr {
+                    showToast("NTFS \(isCut ? "move" : "copy") finished with error: \(lastErr)")
+                } else {
+                    showToast("\(isCut ? "Moved" : "Copied") \(completed) item\(completed == 1 ? "" : "s") to NTFS")
+                }
+                return
+            }
+
             let options = TransferOptions(
                 conflictResolution: resolvedResolution,
                 skipMacMetadata: skipMeta,
@@ -1612,7 +1637,11 @@ public final class ExplorerStore {
             var lastErr: String?
             for url in targets {
                 do {
-                    try await backend.remove(at: url, moveToTrash: true)
+                    if let ntfs = directNTFSProviderIfNeeded(for: url) {
+                        try await ntfs.remove(at: url, moveToTrash: false)
+                    } else {
+                        try await backend.remove(at: url, moveToTrash: true)
+                    }
                     trashed += 1
                 } catch {
                     lastErr = error.localizedDescription
@@ -1640,7 +1669,11 @@ public final class ExplorerStore {
             var lastErr: String?
             for url in targets {
                 do {
-                    try await backend.remove(at: url, moveToTrash: false)
+                    if let ntfs = directNTFSProviderIfNeeded(for: url) {
+                        try await ntfs.remove(at: url, moveToTrash: false)
+                    } else {
+                        try await backend.remove(at: url, moveToTrash: false)
+                    }
                     removed += 1
                 } catch {
                     lastErr = error.localizedDescription

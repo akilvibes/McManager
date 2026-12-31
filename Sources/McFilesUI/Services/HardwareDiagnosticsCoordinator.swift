@@ -212,10 +212,14 @@ public final class HardwareDiagnosticsCoordinator {
         executor: any NTFSHelperExecutor = DefaultNTFSHelperExecutor()
     ) -> DirectNTFSProvider {
         let detected = ntfsDriverStatus ?? detectNTFSDrivers()
-        let resolvedBinary = helperBinaryPath ?? detected.ntfs3gPath ?? "/opt/homebrew/bin/ntfs-3g"
+        let bundledDir = Bundle.main.resourceURL?.appendingPathComponent("ntfsprogs").path
+        let hasBundled = bundledDir.map { FileManager.default.isExecutableFile(atPath: "\($0)/ntfscp") } ?? false
+        let resolvedBinary = helperBinaryPath ?? detected.ntfs3gPath ?? (hasBundled ? "\(bundledDir ?? "")/ntfscp" : "/opt/homebrew/bin/ntfs-3g")
         let resolvedDir: String
         if let ntfsProgsDirectory {
             resolvedDir = ntfsProgsDirectory
+        } else if hasBundled, let bundledDir {
+            resolvedDir = bundledDir
         } else {
             let parent = URL(fileURLWithPath: resolvedBinary).deletingLastPathComponent().path
             resolvedDir = parent.isEmpty ? "/opt/homebrew/bin" : parent
