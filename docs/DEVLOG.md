@@ -163,3 +163,15 @@
     - Mounted `NativeExplorerTableView` (`NSTableView` + drag/drop) and `QuickLookCoordinator.shared` in `McFilesMacApp.swift`.
     - Added `FileViewMode.gallery`, `Show File Name Extensions` toggle, `FileGrouper` grouping, `TrashActionBar`, `SavedSearchBar`, unified flat context menu (`Quick Look`, `Extract ZIP Here…`, `Open With Default App…`), and real `CoreImage` QR pairing.
 - **Verification:** `python3 scripts/static-audit.py` → **`84 Swift files, 35,270 lines, 247 public types, 0 collisions, 0 issues`**. *(Real `swift build` / `swift test` awaits manual `workflow_dispatch` on macOS runner.)*
+
+---
+
+### Entry 015 — Self-Contained NTFS RW, Unmounted SSD Auto-Discovery, `McManager` Rename & First Manual macOS CI Run (`#52968926203`)
+- **Date:** 2026-12-31
+- **Coordinators:** Alex (Tech Lead) & Alexandria (PM / Devil's Advocate)
+- **What Changed:**
+  - **Self-Contained NTFS RW (`5a42111`):** Updated `NTFSDriverStatusDetector` and `HardwareDiagnosticsCoordinator` to prefer bundled `ntfsprogs` inside `.app/Contents/Resources/ntfsprogs/`, added streaming `copyLocalFile` (`ntfscp`) to `DirectNTFSProvider`, and routed `ExplorerStore` create/rename/paste/delete operations on clean NTFS volumes through `DirectNTFSProvider`.
+  - **Unmounted 500 GB SSD Discovery (`2d690ed`):** Added `ExplorerStore.refreshDiskInventoryFromDiagnostics()` using `DiskUtilClient` so unmounted/unreadable external drives appear in Drive Doctor automatically instead of being skipped by `FileManager.mountedVolumeURLs`.
+  - **App Rename to `McManager` (`d77a119`):** Set `PRODUCT_NAME: McManager` in `project.yml`, updated `Info.plist`s, WindowGroups, Sidebar, PWA manifest, WebDAV User-Agent, and `scripts/build-macos-adhoc.sh` (`McManager.app`).
+  - **Manual macOS CI Triggered:** Started GitHub Actions `workflow_dispatch` Run `#52968926203` (`macos-15`: `swift build -Xswiftc -warnings-as-errors`, `swift test`, `swiftlint --strict`).
+- **Verification:** `python3 scripts/static-audit.py` → **`84 Swift files, 35,464 lines, 247 public types, 0 collisions, 0 issues`**. macOS CI run `#52968926203` currently in progress.

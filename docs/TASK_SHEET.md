@@ -32,6 +32,7 @@
 | T-014 | `StorageUsageAnalyzer` (categories, top folders, largest files, percentages) | Backend Feature | `Sources/McFilesDiagnostics/`, `Tests/McFilesDiagnosticsTests/` | `[x]` | Symlink-loop safe, `maxDepth`, wired to `StorageUsageSheet`, unit tests | Done 2026-12-31 |
 | T-015 | Establish root `DESIGN.md` & archive FileFlow Brand Kit (`docs/assets/brand/`, `docs/design_tokens.json`) | Alex / Design | `DESIGN.md`, `docs/` | `[x]` | Permanent visual source of truth for colors, type, spacing, motion, a11y | Done 2026-12-31 |
 | T-016 | Windows File Explorer End-to-End Parity Audit & Checklist | Alexandria | `docs/WINDOWS_EXPLORER_PARITY_CHECKLIST.md` | `[x]` | Reddit/HN/Microsoft Support/YouTube summary synthesis + anti-patterns | Done 2026-12-31 |
+| T-017 | Self-contained NTFS RW routing, unmounted SSD discovery & `McManager` rename | Alex | `DirectNTFSProvider`, `ExplorerStore`, `project.yml`, `Info.plist` | `[x]` | Bundled `ntfsprogs` lookup, `copyLocalFile`, `diskutil` unmounted merge, `PRODUCT_NAME: McManager` | Done 2026-12-31 |
 
 ---
 
@@ -40,10 +41,10 @@
 | ID | Task | Owner Squad | Module / Path | Status | Dependencies | Notes |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
 | T-101 | Cross-module wiring (connect `ExplorerStore` & sheets to all 34+ backend services, `NativeExplorerTableView`, `QuickLookCoordinator`, `MTPDevicesSheet`, `ShortcutEditorView`, `GalleryView`, `RealQRCodeView`, `WebDAVClient`, `SMBShareMounter`, `SFTPClient`) | Alex + Phase A/B | `Sources/McFilesUI/`, `Sources/McFilesRemote/`, `Apps/` | `[x]` | T-004..T-010 | Done 2026-12-31 |
-| T-102 | Cross-module static audit (imports, `#if os(...)` guards, Swift 6 `Sendable`, zero `ObservableObject`, zero `/bin/sh -c`) | Alex + Alexandria | All `Sources/`, `Apps/`, `Tests/` | `[x]` | T-101 | **84 files, 35,270 lines, 0 issues** |
+| T-102 | Cross-module static audit (imports, `#if os(...)` guards, Swift 6 `Sendable`, zero `ObservableObject`, zero `/bin/sh -c`) | Alex + Alexandria | All `Sources/`, `Apps/`, `Tests/` | `[x]` | T-101 | **84 files, 35,464 lines, 0 issues** |
 | T-103 | Alexandria red-team data-safety review (cross-volume move, dirty NTFS, exFAT dry-run, path-jail, zip-slip, Keychain secrets) | Alexandria | Whole repo | `[x]` | T-101, T-102 | Passed 2026-12-31 |
 | T-104 | Commit & push full-fledged code batch to `akilvibes/McManager` | Alex | `main` | `[x]` | T-102, T-103 | CI stays manual |
-| T-105 | Manual macOS CI run (`workflow_dispatch`) — compile Swift 6 `-warnings-as-errors` + `swift test` + XcodeGen check | Alex | `.github/workflows/ci.yml` | `[ ]` | Owner approves CI trigger | Ready for owner trigger |
+| T-105 | Manual macOS CI run (`workflow_dispatch`) — compile Swift 6 `-warnings-as-errors` + `swift test` + XcodeGen check | Alex | `.github/workflows/ci.yml` | `[~]` | T-104 | Run `#52968926203` running on `macos-15` |
 | T-106 | Fix any compiler/test/SwiftLint findings from CI | Alex | As needed | `[ ]` | T-105 | Log failures in `RCA_LOG.md` |
 | T-107 | Bundle/document optional external helpers (`ntfs-3g`, `go-mtpx`, `adb`) & \$0 release guide | Storage + Release | `docs/ZERO_COST_GUIDE.md`, scripts | `[ ]` | T-106 | Respect `ADR-002` GPL boundary |
 | T-108 | Hardware validation matrix (real NTFS HDD, exFAT SSD, Android Samsung/Pixel, iPhone Safari PWA) | Owner + Alex | Real devices | `[ ]` | T-106 | Log quirks into `MTPDeviceQuirkDB` |
