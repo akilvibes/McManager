@@ -12,7 +12,7 @@ All major architectural, legal, and UX decisions for **McFiles** are logged here
 - **Consequences:** Native Apple feel, `< 400 ms` launch, `< 80 MB` idle RAM, full VoiceOver & Dynamic Type; requires maintaining thin AppKit/UIKit wrappers and compiling on macOS/Xcode.
 
 ### ADR-002: Licensing Strategy — MIT Core + Strict Process Boundary for GPL Helpers
-- **Status:** Proposed (confirm with repo owner)
+- **Status:** Accepted (2026-12-31)
 - **Context:** Open-source NTFS tools like `ntfs-3g` are **GPL-2.0-or-later** (some files GPL-2.0-only). Statically linking GPL-2.0-only with Apache-2.0 creates license incompatibility, and GPLv3 creates well-known tension with Apple App Store distribution DRM terms.
 - **Decision:** License `McFiles` app and shared Swift packages under **MIT**. Any optional GPL filesystem helper (e.g., `ntfs-3g` backend for macOS 13–15) must live behind a **strict separate-process/external-package boundary** with explicit SPDX tracking. For Tier 1 NTFS on macOS 26+, follow an MIT-compatible **FSKit user-space module** architecture (respecting `ntfstool/ntfstool`'s trademark notice — never clone its App Store identity).
 - **Consequences:** Maximizes open-source adoption, allows App Store distribution, and keeps legal hygiene crystal clear.
@@ -67,3 +67,9 @@ All major architectural, legal, and UX decisions for **McFiles** are logged here
   2. **macOS Builds & Distribution:** Use ad-hoc signing (`codesign --sign -`), free GitHub Actions `macos-15` runners (public repo), and clear transparent first-launch instructions (`Privacy & Security → Open Anyway` / `xattr -cr`).
   3. **iPhone/iPad Access:** Add a built-in **zero-expiry Local Web Explorer PWA** (`http://<mac>.local:8765`, QR code pairing) to the McFiles Mac Companion so iPhones browse NTFS/ext4 drives in Safari (*Add to Home Screen*) with **zero sideloading**, alongside optional free personal-Apple-ID / **SideStore** native iOS installs.
 - **Consequences:** Ships a fully working, open-source, community-usable product at **\$0/year forever**; paid Apple Developer signing remains a purely optional future upgrade if community sponsors want notarized DMGs or App Store listings.
+
+### ADR-011: Full-Fledged Application Scope & Public Repo CI
+- **Status:** Accepted (2026-12-31)
+- **Context:** Owner approved the full-fledged application scope (all subsystems together rather than MVP-cutting native iOS/MTP/NTFS), **public** visibility for `akilvibes/McManager`, and **MIT + isolated GPL helper boundary** (`ADR-002`).
+- **Decision:** Build all 7 Swift modules (`McFilesCore`, `McFilesFileSystem`, `McFilesDiagnostics`, `McFilesTransfers`, `McFilesMTP`, `McFilesRemote`, `McFilesUI`), both platform apps (`McFilesMac`, `McFilesiOS`), both extension targets (`McFilesFinderSync`, `McFilesNTFSFS`), and all 6 unit test suites cleanly in parallel. Use free GitHub Actions `macos-15` CI on the public repo as the canonical Swift 6 compiler & test gate.
+- **Consequences:** Full end-to-end architecture lands cohesively; every subsystem is verified on real macOS runners in CI.

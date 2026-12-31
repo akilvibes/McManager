@@ -48,6 +48,8 @@ targets:
       - package: McFilesPackage
         product: McFilesTransfers
       - package: McFilesPackage
+        product: McFilesMTP
+      - package: McFilesPackage
         product: McFilesRemote
       - package: McFilesPackage
         product: McFilesUI

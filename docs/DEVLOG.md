@@ -85,8 +85,26 @@
 - Integrated GitHub's initial commit (`38d31cd`, default `README.md`) cleanly with `--allow-unrelated-histories -s ours`.
 - Pushed complete spec suite, **\$0 Forever Strategy**, Explorer UX + native macOS shortcuts, OpenMTP/AFT feature mapping, Swift 6 multiplatform scaffold, unit tests, CI, and Alex/Alexandria charter to `https://github.com/akilvibes/McManager` (`main`).
 
-### Open Decisions Pending User Input
-1. **Approve staffing proposal** (Wave 1: 8 specialists first, then Wave 2).
-2. **Repo visibility:** Public (unlocks **\$0 unlimited GitHub Actions `macos-15` CI**) vs Private.
-3. **License:** Confirm `MIT + isolated GPL helper boundary` (`ADR-002`) vs `GPL-3.0-or-later`.
-4. **Wave 1 MVP cut check:** Confirm Alexandria's devil's-advocate cut (**PWA before native iOS app**; ship Explorer + Drive Doctor + exFAT Wizard + safe Copy/Move FIRST).
+## 2026-12-31 — Entry 009: Full-Fledged Approval, Public Repo & Wave Launch
+- Owner approved all 4 items:
+  1. **Staffing:** Green light to execute.
+  2. **Visibility:** `akilvibes/McManager` flipped to **PUBLIC**.
+  3. **License:** Accepted **`ADR-002`** (**MIT Core/App + isolated GPL helper boundary**).
+  4. **Scope:** Build the **full-fledged application as a whole** (`ADR-011`) — Explorer UI + Safe Transfers + Drive Doctor + Direct NTFS + Android MTP/ADB + Local Web PWA + Native iOS/iPadOS App + Extensions + full test suites.
+- **CI cadence:** Switched `.github/workflows/ci.yml` to **`workflow_dispatch` only** per owner instruction (*hold off on frequent GitHub Actions runs until code is developed*).
+- Added `McFilesMTP` module & expanded test suites in `Package.swift` / `project.yml`.
+- Launching parallel specialist wave with strictly disjoint directory ownership.
+
+## 2026-12-31 — Entry 010: Full Specialist Wave Complete, Static Audit Clean & Living Docs Automated
+- **All 6 parallel specialists completed cleanly** — **64 Swift files, 22,729 lines of Swift 6 code** across:
+  - `McFilesCore` + `McFilesCoreTests` (Preferences, SearchQuery/Filter, BatchRenameEngine, ByteFormatter, CommandRegistry, PathAutocomplete)
+  - `McFilesFileSystem` + `McFilesFileSystemTests` (streaming `LocalFileSystemProvider` w/ `FSEvents`/DispatchSource, `MetadataHygieneGuard`, `RecursiveSearchEngine` reusing `McFilesCore.SearchQuery`, `ArchiveService` w/ zip-slip guard)
+  - `McFilesTransfers` + `McFilesTransfersTests` (`ChecksumService` CRC-32/MD5/SHA-1/SHA-256, `TransferEngine` actor w/ verified cross-volume move & pause/resume/cancel, `UndoJournal`)
+  - `McFilesDiagnostics` + `McFilesDiagnosticsTests` (`DiskUtilClient` plist parser, `ExFATCheckRunner` read-only `-n`, `HardwareLinkProbe` cable downgrade detector, `CopyOffConvertPlanner` + `FormatAdvisor`, `DirectNTFSProvider` w/ dirty-flag write refusal, `DiagnosticReportExporter` PII/serial redaction)
+  - `McFilesMTP` + `McFilesMTPTests` (`MTPProvider` isolated `go-mtpx`, `MTPConflictDoctor` for `ptpcamerad`/Photos/Image Capture, `MTPDeviceQuirkDB`, `ADBProvider`, `MTPURI`)
+  - `McFilesRemote` + `McFilesRemoteTests` (`CompanionSecurity`, zero-CDN **Local Web Explorer PWA**, `CompanionHTTPProtocol` w/ 206 Partial Content streaming & `CompanionPathJail`, `CompanionServer` Bonjour `_mcfiles._tcp`, `RemoteShareModels` + `AppleKeychainStore`)
+  - `McFilesUI`, `Apps/McFilesMac`, `Apps/McFilesiOS`, `Extensions/McFilesFinderSync`, `Extensions/McFilesNTFSFS`
+- **Static & Safety Audit (`scripts/static-audit.py`):** **0 issues, 0 cross-module type collisions (185 public types), 0 legacy `ObservableObject`/`@Published`/`.foregroundColor`, 0 unsafe shell execs, 0 `try!`/`as!`/`fatalError`, 0 layer leaks.**
+- **Living Docs & Automation:** Created `TASK_SHEET.md`, `TECH_STACK.md`, `ERROR_CATALOG.md`, `RCA_LOG.md` (`RCA-001`–`RCA-005`), `APP_DOCS.md`, generated squircle app icon (`docs/assets/mcfiles_app_icon.jpg`), built standalone interactive design preview artifact (`mcfiles_design_preview.html`), and scheduled daily **09:00 IST** documentation sync trigger.
+- **Tooling Scripts Added:** `scripts/static-audit.py`, `scripts/build-macos-adhoc.sh` (\$0 ad-hoc universal build), `scripts/check-helpers-macos.sh`.
+- **Owner Direction:** Visual UX polish is **on hold** until owner supplies UX references — focusing next on backend wiring (`ExplorerStore` ↔ backend actors), `LocalFileSystemProvider` / `TransferEngine` integration, and preparing for first manual macOS CI run.

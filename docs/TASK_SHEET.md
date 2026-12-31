@@ -1,0 +1,57 @@
+# McFiles / McManager — Master Task Sheet
+
+> **Last Updated:** 2026-12-31 (IST)  
+> **Maintained By:** Alex (Tech Lead) & Alexandria (PM / Devil's Advocate)  
+> **Update Cadence:** Daily automated audit at **09:00 IST** + after every milestone commit.  
+> **Repository:** `https://github.com/akilvibes/McManager` (PUBLIC · MIT License + isolated GPL helpers)
+
+---
+
+## 1. Status Legend
+`[ ]` Planned · `[~]` In Progress · `[!]` Blocked / Needs Review · `[x]` Done · `[?]` Needs Owner Decision
+
+---
+
+## 2. Active Wave — Full-Fledged Application Build (`ADR-011`)
+
+| ID | Task | Owner Squad | Module / Path | Status | Acceptance Criteria | Notes |
+| :--- | :--- | :--- | :--- | :---: | :--- | :--- |
+| T-001 | Spec suite, competitive audit (incl. OpenMTP/AFT), \$0 strategy | Coordinators | `docs/` | `[x]` | All core docs complete & logged | Pushed to `main` |
+| T-002 | Make `akilvibes/McManager` public & lock `ADR-002`/`ADR-011` | Alex | GitHub / `docs/DECISIONS.md` | `[x]` | Visibility `PUBLIC`, MIT accepted | Done 2026-12-31 |
+| T-003 | Switch CI to manual `workflow_dispatch` only | Alex | `.github/workflows/ci.yml` | `[x]` | Zero auto CI runs on push/PR | Per owner instruction |
+| T-004 | Preferences, SearchQuery, BatchRenameEngine, ByteFormatter, CommandRegistry, PathAutocomplete | Core & Search | `Sources/McFilesCore/`, `Tests/McFilesCoreTests/` | `[x]` | Pure Swift 6, zero deps, unit tests | Done 2026-12-31 |
+| T-005 | `LocalFileSystemProvider`, `MetadataHygieneGuard`, `RecursiveSearchEngine`, `ArchiveService` | FileSystem & Transfers | `Sources/McFilesFileSystem/`, `Tests/McFilesFileSystemTests/` | `[x]` | Streaming 250-item batches, symlink-loop guard, zip-slip guard | Done 2026-12-31 (reuses `McFilesCore.SearchQuery`) |
+| T-006 | `ChecksumService`, `TransferEngine` actor, `UndoJournal` | FileSystem & Transfers | `Sources/McFilesTransfers/`, `Tests/McFilesTransfersTests/` | `[x]` | Verified cross-volume move, pause/resume/cancel, `.mcfiles-partial` cleanup | Done 2026-12-31 |
+| T-007 | `DiskUtilClient`, `ExFATCheckRunner`, `HardwareLinkProbe`, `CopyOffConvertPlanner`, `DirectNTFSProvider`, `DiagnosticReportExporter` | Drive Doctor & NTFS | `Sources/McFilesDiagnostics/`, `Tests/McFilesDiagnosticsTests/` | `[x]` | Read-only default, dirty-flag write refusal, PII/serial redaction | Done 2026-12-31 |
+| T-008 | `MTPModels`, `MTPConflictDoctor`, `MTPDeviceQuirkDB`, `MTPProvider`, `ADBProvider` | Android MTP & ADB | `Sources/McFilesMTP/`, `Tests/McFilesMTPTests/` | `[x]` | Zero Electron, `ptpcamerad`/Photos detector, mockable transport | Done 2026-12-31 |
+| T-009 | `CompanionSecurity`, `LocalWebPWAAssets`, `CompanionHTTPProtocol`, `CompanionServer`, `RemoteShareModels` | Companion PWA & Remote | `Sources/McFilesRemote/`, `Tests/McFilesRemoteTests/` | `[x]` | Path-jail blocks `../`, 206 Range streaming, zero-CDN PWA (`node --check` pass) | Done 2026-12-31 |
+| T-010 | Full SwiftUI Explorer UX + macOS `NSTableView` bridge + `DiskMonitor` + `TerminalLauncher` + iOS bridges + `FinderSync` + `FSKit` stub | Explorer UX & Platform | `Sources/McFilesUI/`, `Apps/`, `Extensions/` | `[~]` | Scaffold built (17 Swift files); **visual UX polish held pending owner references** | Awaiting refs |
+| T-011 | `scripts/static-audit.py`, `scripts/build-macos-adhoc.sh`, `scripts/check-helpers-macos.sh` | Alex / Tooling | `scripts/` | `[x]` | 0 audit issues across 64 Swift files / 22,729 lines | Done 2026-12-31 |
+
+---
+
+## 3. Integration, QA & Release Backlog
+
+| ID | Task | Owner Squad | Module / Path | Status | Dependencies | Notes |
+| :--- | :--- | :--- | :--- | :---: | :--- | :--- |
+| T-101 | Cross-module wiring (connect `ExplorerStore` to `LocalFileSystemProvider`, `TransferEngine`, `UndoJournal`, `DriveDoctor`, `MTPProvider`, `CompanionServer`) | Alex + UX | `Sources/McFilesUI/` | `[ ]` | T-004..T-010 | Next integration step |
+| T-102 | Cross-module static audit (imports, `#if os(...)` guards, Swift 6 `Sendable`, zero `ObservableObject`, zero `/bin/sh -c`) | Alex + Alexandria | All `Sources/`, `Apps/`, `Tests/` | `[ ]` | T-004..T-010 | Before pushing |
+| T-103 | Alexandria red-team data-safety review (cross-volume move, dirty NTFS, exFAT repair, path-jail, zip-slip) | Alexandria | Whole repo | `[ ]` | T-101, T-102 | Mandatory gate |
+| T-104 | Commit & push full-fledged code batch to `akilvibes/McManager` | Alex | `main` | `[ ]` | T-102, T-103 | CI stays manual |
+| T-105 | Manual macOS CI run (`workflow_dispatch`) — compile Swift 6 `-warnings-as-errors` + `swift test` + XcodeGen check | Alex | `.github/workflows/ci.yml` | `[ ]` | Owner approves CI trigger | First real Swift compile |
+| T-106 | Fix any compiler/test/SwiftLint findings from CI | Alex | As needed | `[ ]` | T-105 | Log failures in `RCA_LOG.md` |
+| T-107 | Bundle/document optional external helpers (`ntfs-3g`, `go-mtpx`, `adb`) & \$0 release guide | Storage + Release | `docs/ZERO_COST_GUIDE.md`, scripts | `[ ]` | T-106 | Respect `ADR-002` GPL boundary |
+| T-108 | Hardware validation matrix (real NTFS HDD, exFAT SSD, Android Samsung/Pixel, iPhone Safari PWA) | Owner + Alex | Real devices | `[ ]` | T-106 | Log quirks into `MTPDeviceQuirkDB` |
+
+---
+
+## 4. Living Docs Maintenance Tasks (Daily 09:00 IST)
+| Doc | Purpose | Status |
+| :--- | :--- | :---: |
+| `docs/TASK_SHEET.md` | Active task board, statuses, blockers | `[x]` Active |
+| `docs/DEVLOG.md` | Chronological engineering log | `[x]` Active |
+| `docs/TECH_STACK.md` | Exact tech stack, tools, dependencies, licenses, OS matrix | `[x]` Active |
+| `docs/ERROR_CATALOG.md` | Error codes, causes, plain-English messages, recovery | `[x]` Active |
+| `docs/RCA_LOG.md` | Root cause analyses for every notable failure/regression | `[x]` Active |
+| `docs/APP_DOCS.md` | User & contributor app manual | `[x]` Active |
+| `docs/DECISIONS.md` | ADRs (`ADR-001`–`ADR-011`) | `[x]` Active |

@@ -13,47 +13,48 @@ let package = Package(
         .library(name: "McFilesFileSystem", targets: ["McFilesFileSystem"]),
         .library(name: "McFilesDiagnostics", targets: ["McFilesDiagnostics"]),
         .library(name: "McFilesTransfers", targets: ["McFilesTransfers"]),
+        .library(name: "McFilesMTP", targets: ["McFilesMTP"]),
         .library(name: "McFilesRemote", targets: ["McFilesRemote"]),
         .library(name: "McFilesUI", targets: ["McFilesUI"])
     ],
     targets: [
-        // Pure domain models, sorting, path utilities, Windows filename sanitizer, keybindings.
-        // Zero external dependencies; Swift 6 strict concurrency clean.
+        // Pure domain models, sorting, path utilities, Windows filename sanitizer, batch rename, keybindings.
         .target(
             name: "McFilesCore",
-            dependencies: [],
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+            dependencies: []
         ),
 
-        // Virtual filesystem abstraction, LocalFS streaming provider, hygiene guard.
+        // Virtual filesystem abstraction, LocalFS streaming provider, directory watcher, hygiene guard, search.
         .target(
             name: "McFilesFileSystem",
-            dependencies: ["McFilesCore"],
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+            dependencies: ["McFilesCore"]
         ),
 
-        // Drive Doctor: read-only magic-byte signatures, rule evaluator, report exporter.
+        // Drive Doctor: read-only magic-byte signatures, diskutil/IOKit probes, Copy-Off Wizard, Direct NTFS adapter.
         .target(
             name: "McFilesDiagnostics",
-            dependencies: ["McFilesCore", "McFilesFileSystem"],
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+            dependencies: ["McFilesCore", "McFilesFileSystem"]
         ),
 
-        // Smart actor transfer engine, conflict resolution, checksums, Undo journal.
+        // Smart actor transfer engine, conflict resolution, checksums (SHA-256/MD5/CRC32), Undo journal.
         .target(
             name: "McFilesTransfers",
-            dependencies: ["McFilesCore", "McFilesFileSystem"],
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+            dependencies: ["McFilesCore", "McFilesFileSystem"]
         ),
 
-        // McFiles Mac Companion protocol (_mcfiles._tcp) & remote provider stubs (SMB/SFTP/WebDAV).
+        // Android & camera USB MTP/ADB provider (zero Electron; isolated go-mtpx/adb helper + Conflict Doctor).
+        .target(
+            name: "McFilesMTP",
+            dependencies: ["McFilesCore", "McFilesFileSystem"]
+        ),
+
+        // McFiles Mac Companion (_mcfiles._tcp), zero-expiry Local Web Explorer PWA, SMB/SFTP/WebDAV, Keychain.
         .target(
             name: "McFilesRemote",
-            dependencies: ["McFilesCore", "McFilesFileSystem"],
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+            dependencies: ["McFilesCore", "McFilesFileSystem"]
         ),
 
-        // Shared adaptive SwiftUI components (Omnibar, Sidebar, DriveDoctorView, TransferSheet).
+        // Shared adaptive SwiftUI Explorer UI (macOS + iOS/iPadOS).
         .target(
             name: "McFilesUI",
             dependencies: [
@@ -61,23 +62,35 @@ let package = Package(
                 "McFilesFileSystem",
                 "McFilesDiagnostics",
                 "McFilesTransfers",
+                "McFilesMTP",
                 "McFilesRemote"
-            ],
-            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
+            ]
         ),
 
-        // Tests
+        // Test Suites
         .testTarget(
             name: "McFilesCoreTests",
             dependencies: ["McFilesCore"]
         ),
         .testTarget(
+            name: "McFilesFileSystemTests",
+            dependencies: ["McFilesFileSystem", "McFilesCore"]
+        ),
+        .testTarget(
             name: "McFilesDiagnosticsTests",
-            dependencies: ["McFilesDiagnostics", "McFilesCore"]
+            dependencies: ["McFilesDiagnostics", "McFilesCore", "McFilesFileSystem"]
         ),
         .testTarget(
             name: "McFilesTransfersTests",
             dependencies: ["McFilesTransfers", "McFilesCore", "McFilesFileSystem"]
+        ),
+        .testTarget(
+            name: "McFilesMTPTests",
+            dependencies: ["McFilesMTP", "McFilesCore", "McFilesFileSystem"]
+        ),
+        .testTarget(
+            name: "McFilesRemoteTests",
+            dependencies: ["McFilesRemote", "McFilesCore", "McFilesFileSystem"]
         )
     ]
 )
