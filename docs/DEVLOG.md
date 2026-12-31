@@ -73,7 +73,16 @@
 - Added **`MTP-01`–`MTP-05`** to [`docs/SPEC.md`](SPEC.md) (isolated lightweight `go-mtpx` helper inside McFiles — zero Electron — plus **MTP Conflict Doctor** for `ptpcamerad`/Photos/Image Capture/cable issues, optional \$0 ADB mode, and crowdsourced VID:PID quirk registry).
 - Updated [`docs/ROADMAP.md`](ROADMAP.md) Phase 2/3.
 
+## 2026-12-31 — Entry 007: Operating Charter (Alex & Alexandria) + Staffing Proposal
+- Owner established dual-coordinator model:
+  - **Alex** — Technical Lead (implementation, execution, testing, status updates)
+  - **Alexandria** — Product Manager & Devil's Advocate (scenarios, edge cases, spec critique, scope discipline)
+- Created [`docs/TEAM_CHARTER.md`](TEAM_CHARTER.md) proposing **15 agents total** (2 coordinators + 13 specialists deployed in 2 waves: **8 in Wave 1 MVP**, **5+ in Wave 2 Differentiators**).
+- Awaiting owner approval on staffing plan, repo write permission (`akilvibes/McManager`), repo visibility (public vs private for free macOS CI), and license confirmation.
+
 ### Open Decisions Pending User Input
-1. Grant **Contents: Read & write** access on `akilvibes/McManager` to the connected GitHub integration (or push locally from `/home/antigravity/McFiles` via `git push -u origin main`).
-2. Confirm whether `akilvibes/McManager` will stay **private** or go **public** (public unlocks free unlimited GitHub Actions `macos-15` CI builds!).
-3. Confirm final license (`MIT + isolated GPL helper` vs `GPL-3.0-or-later`).
+1. **Approve staffing proposal** (Wave 1: 8 specialists first, then Wave 2).
+2. **GitHub write access:** Grant **Contents: Read & write** on `akilvibes/McManager` so local `main` commits can be pushed.
+3. **Repo visibility:** Public (unlocks **\$0 unlimited GitHub Actions `macos-15` CI**) vs Private.
+4. **License:** Confirm `MIT + isolated GPL helper boundary` (`ADR-002`) vs `GPL-3.0-or-later`.
+5. **Wave 1 MVP cut check:** Confirm Alexandria's devil's-advocate cut (ship Explorer + Drive Doctor + exFAT Wizard + safe Copy/Move FIRST before Direct NTFS / MTP / iOS PWA).
