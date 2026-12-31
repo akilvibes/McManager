@@ -54,6 +54,10 @@ public struct AppPreferences: Sendable, Codable, Equatable {
     public var restoreSessionOnLaunch: Bool
     public var confirmPermanentDelete: Bool
     public var preferredTerminal: TerminalApp
+    public var themeID: AppThemeID
+    public var appearanceMode: AppAppearanceMode
+    public var launchOnHome: Bool
+    public var defaultFolderViewMode: FileViewMode
 
     public init(
         keybindingPreset: KeybindingPreset = .macNative,
@@ -63,7 +67,11 @@ public struct AppPreferences: Sendable, Codable, Equatable {
         defaultViewMode: FileViewMode = .details,
         restoreSessionOnLaunch: Bool = true,
         confirmPermanentDelete: Bool = true,
-        preferredTerminal: TerminalApp = .terminal
+        preferredTerminal: TerminalApp = .terminal,
+        themeID: AppThemeID = .azure,
+        appearanceMode: AppAppearanceMode = .system,
+        launchOnHome: Bool = true,
+        defaultFolderViewMode: FileViewMode = .details
     ) {
         self.keybindingPreset = keybindingPreset
         self.foldersFirst = foldersFirst
@@ -73,6 +81,26 @@ public struct AppPreferences: Sendable, Codable, Equatable {
         self.restoreSessionOnLaunch = restoreSessionOnLaunch
         self.confirmPermanentDelete = confirmPermanentDelete
         self.preferredTerminal = preferredTerminal
+        self.themeID = themeID
+        self.appearanceMode = appearanceMode
+        self.launchOnHome = launchOnHome
+        self.defaultFolderViewMode = defaultFolderViewMode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.keybindingPreset = try container.decode(KeybindingPreset.self, forKey: .keybindingPreset)
+        self.foldersFirst = try container.decode(Bool.self, forKey: .foldersFirst)
+        self.showHiddenFiles = try container.decode(Bool.self, forKey: .showHiddenFiles)
+        self.skipMacMetadataOnWindowsDrives = try container.decode(Bool.self, forKey: .skipMacMetadataOnWindowsDrives)
+        self.defaultViewMode = try container.decode(FileViewMode.self, forKey: .defaultViewMode)
+        self.restoreSessionOnLaunch = try container.decode(Bool.self, forKey: .restoreSessionOnLaunch)
+        self.confirmPermanentDelete = try container.decode(Bool.self, forKey: .confirmPermanentDelete)
+        self.preferredTerminal = try container.decode(TerminalApp.self, forKey: .preferredTerminal)
+        self.themeID = try container.decodeIfPresent(AppThemeID.self, forKey: .themeID) ?? .azure
+        self.appearanceMode = try container.decodeIfPresent(AppAppearanceMode.self, forKey: .appearanceMode) ?? .system
+        self.launchOnHome = try container.decodeIfPresent(Bool.self, forKey: .launchOnHome) ?? true
+        self.defaultFolderViewMode = try container.decodeIfPresent(FileViewMode.self, forKey: .defaultFolderViewMode) ?? .details
     }
 }
 

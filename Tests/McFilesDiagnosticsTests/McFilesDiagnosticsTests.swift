@@ -549,4 +549,132 @@ struct McFilesDiagnosticsTests {
         #expect(!jsonString.contains("/home/bob"))
         #expect(jsonString.contains(DiagnosticReportExporter.redactedSerialPlaceholder))
     }
+
+    // MARK: - StorageUsageAnalyzer
+
+    @Test("StorageCategory maps extensions accurately regardless of case or leading dot")
+    func storageCategoryMapping() {
+        #expect(StorageCategory.category(forExtension: "MP4") == .videos)
+        #expect(StorageCategory.category(forExtension: ".mov") == .videos)
+        #expect(StorageCategory.category(forExtension: "heic") == .images)
+        #expect(StorageCategory.category(forExtension: ".PNG") == .images)
+        #expect(StorageCategory.category(forExtension: "flac") == .audio)
+        #expect(StorageCategory.category(forExtension: ".pdf") == .documents)
+        #expect(StorageCategory.category(forExtension: "md") == .documents)
+        #expect(StorageCategory.category(forExtension: "zip") == .archives)
+        #expect(StorageCategory.category(forExtension: "dmg") == .archives)
+        #expect(StorageCategory.category(forExtension: "swift") == .code)
+        #expect(StorageCategory.category(forExtension: "json") == .code)
+        #expect(StorageCategory.category(forExtension: "app") == .applications)
+        #expect(StorageCategory.category(forExtension: "exe") == .applications)
+        #expect(StorageCategory.category(forExtension: "unknownext") == .other)
+        #expect(StorageCategory.category(forExtension: "") == .other)
+        #expect(StorageCategory.category(for: URL(fileURLWithPath: "/tmp/Archive.TAR")) == .archives)
+
+        for category in StorageCategory.allCases {
+            #expect(!category.displayName.isEmpty)
+            #expect(category.colorHex.hasPrefix("#"))
+            #expect(!category.sfSymbol.isEmpty)
+        }
+    }
+
+    @Test("StorageUsageAnalyzer sorts topChildren, computes largestFiles and percentages accurately")
+    func storageUsageAnalyzerBreakdown() async throws {
+        let tempDir = FileManager().temporaryDirectory
+            .appendingPathComponent("McFilesStorageTests-\(UUID().uuidString)")
+        try FileManager().createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager().removeItem(at: tempDir) }
+
+        let videosDir = tempDir.appendingPathComponent("Videos")
+        let docsDir = tempDir.appendingPathComponent("Docs")
+        let deepDir = docsDir.appendingPathComponent("Nested/Deep")
+        try FileManager().createDirectory(at: videosDir, withIntermediateDirectories: true)
+        try FileManager().createDirectory(at: deepDir, withIntermediateDirectories: true)
+
+        // Total = 500 + 300 + 150 + 50 = 1,000 bytes for clean percentage checks.
+        try Data(repeating: 0x01, count: 500).write(to: videosDir.appendingPathComponent("clip.mp4"))
+        try Data(repeating: 0x02, count: 300).write(to: deepDir.appendingPathComponent("spec.pdf"))
+        try Data(repeating: 0x03, count: 150).write(to: tempDir.appendingPathComponent("main.swift"))
+        try Data(repeating: 0x04, count: 50).write(to: tempDir.appendingPathComponent("blob.xyz"))
+
+        let analyzer = StorageUsageAnalyzer()
+        let result = try await analyzer.analyze(
+            url: tempDir,
+            maxDepth: 1,
+            maxChildrenPerNode: 10,
+            maxLargestFiles: 3
+        )
+
+        #expect(result.totalBytes == 1_000)
+        #expect(result.totalFiles == 4)
+
+        // topChildren sorted descending: Videos (500), Docs (300), main.swift (150), blob.xyz (50).
+        #expect(result.topChildren.map(\.name) == ["Videos", "Docs", "main.swift", "blob.xyz"])
+        #expect(result.topChildren.map(\.sizeBytes) == [500, 300, 150, 50])
+        #expect(abs(result.topChildren[0].percentageOfParent - 50.0) < 0.001)
+        #expect(abs(result.topChildren[1].percentageOfParent - 30.0) < 0.001)
+        #expect(abs(result.topChildren[2].percentageOfParent - 15.0) < 0.001)
+        #expect(abs(result.topChildren[3].percentageOfParent - 5.0) < 0.001)
+
+        // maxDepth == 1 summarizes directory children without materializing nested nodes.
+        #expect(result.topChildren[0].children.isEmpty)
+        #expect(result.topChildren[1].children.isEmpty)
+
+        // largestFiles respects limit (3) and includes files deeper than maxDepth.
+        #expect(result.largestFiles.count == 3)
+        #expect(result.largestFiles.map(\.name) == ["clip.mp4", "spec.pdf", "main.swift"])
+        #expect(abs(result.largestFiles[0].percentageOfParent - 50.0) < 0.001)
+        #expect(abs(result.largestFiles[1].percentageOfParent - 30.0) < 0.001)
+
+        // Category summaries sorted descending by sizeBytes and sum to 100%.
+        #expect(result.categories.map(\.category) == [.videos, .documents, .code, .other])
+        #expect(abs(result.categories[0].percentage - 50.0) < 0.001)
+        #expect(abs(result.categories[1].percentage - 30.0) < 0.001)
+        #expect(abs(result.categories[2].percentage - 15.0) < 0.001)
+        #expect(abs(result.categories[3].percentage - 5.0) < 0.001)
+        let totalPercent = result.categories.reduce(0.0) { $0 + $1.percentage }
+        #expect(abs(totalPercent - 100.0) < 0.001)
+    }
+
+    @Test("StorageUsageAnalyzer guards against symlink loops, empty directories, and invalid roots")
+    func storageUsageAnalyzerSafetyAndEdgeCases() async throws {
+        let tempDir = FileManager().temporaryDirectory
+            .appendingPathComponent("McFilesStorageEdgeTests-\(UUID().uuidString)")
+        try FileManager().createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager().removeItem(at: tempDir) }
+
+        let analyzer = StorageUsageAnalyzer()
+
+        // Empty directory yields 0 bytes and no NaN percentages.
+        let emptyResult = try await analyzer.analyze(url: tempDir)
+        #expect(emptyResult.totalBytes == 0)
+        #expect(emptyResult.totalFiles == 0)
+        #expect(emptyResult.topChildren.isEmpty)
+        #expect(emptyResult.categories.isEmpty)
+        #expect(emptyResult.largestFiles.isEmpty)
+
+        // Directory with a real file and a symlink loop back to root.
+        let subDir = tempDir.appendingPathComponent("sub")
+        try FileManager().createDirectory(at: subDir, withIntermediateDirectories: true)
+        let fileURL = subDir.appendingPathComponent("note.txt")
+        try Data(repeating: 0x5A, count: 256).write(to: fileURL)
+        let loopURL = subDir.appendingPathComponent("loop_to_root")
+        try FileManager().createSymbolicLink(at: loopURL, withDestinationURL: tempDir)
+
+        let loopResult = try await analyzer.analyze(url: tempDir)
+        #expect(loopResult.totalBytes == 256)
+        #expect(loopResult.totalFiles == 1)
+
+        // Root missing throws notFound; regular file or symlink throws notADirectory.
+        let missingURL = tempDir.appendingPathComponent("does-not-exist")
+        await #expect(throws: StorageAnalysisError.notFound(missingURL)) {
+            _ = try await analyzer.analyze(url: missingURL)
+        }
+        await #expect(throws: StorageAnalysisError.notADirectory(fileURL)) {
+            _ = try await analyzer.analyze(url: fileURL)
+        }
+        await #expect(throws: StorageAnalysisError.notADirectory(loopURL)) {
+            _ = try await analyzer.analyze(url: loopURL)
+        }
+    }
 }

@@ -3,14 +3,14 @@
 import McFilesCore
 import SwiftUI
 
-/// Unified Windows-Explorer-style Omnibar combining Back/Forward/Up/Refresh,
-/// clickable breadcrumb chips, editable POSIX path field (`⌘L` / `~` expansion),
-/// and inline live folder filter.
+/// FileFlow-styled Breadcrumb Address Bar matching `ux_ref_2_details_transfer_preview.png`:
+/// `← → ↑  [This Mac › … › Folder  ▾ ↻]  [Search <Folder> 🔍]`
 public struct OmnibarView: View {
     @Bindable var store: ExplorerStore
     public let slot: PaneSlot
     public var showsFilterField: Bool
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isEditingPath = false
     @State private var pathDraft = ""
     @FocusState private var isPathFieldFocused: Bool
@@ -30,16 +30,24 @@ public struct OmnibarView: View {
         !store.isDualPaneEnabled || store.focusedPaneSlot == slot
     }
 
+    private var searchPlaceholder: String {
+        if pane.isHome {
+            return "Search files"
+        }
+        return "Search \(pane.title)"
+    }
+
     public var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: ExplorerTokens.spaceSM) {
             navigationButtons
             addressBarPill
             if showsFilterField {
-                filterField
+                searchBox
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, ExplorerTokens.spaceMD)
         .padding(.vertical, 7)
+        .background(ExplorerTokens.background(for: colorScheme))
         .onChange(of: store.omnibarEditRequestToken) { _, _ in
             guard isFocusedSlot else { return }
             beginEditingPath()
@@ -60,19 +68,21 @@ public struct OmnibarView: View {
             Button {
                 store.goBack(in: slot)
             } label: {
-                Image(systemName: "chevron.backward")
-                    .frame(width: 24, height: 24)
+                Image(systemName: "arrow.left")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 26, height: 26)
             }
             .buttonStyle(.borderless)
-            .disabled(!pane.canGoBack)
+            .disabled(!pane.canGoBack && !store.isSearchMode)
             .help(store.keybindingPreset == .macNative ? "Back (⌘[)" : "Back (Alt+←)")
             .accessibilityLabel("Back")
 
             Button {
                 store.goForward(in: slot)
             } label: {
-                Image(systemName: "chevron.forward")
-                    .frame(width: 24, height: 24)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 26, height: 26)
             }
             .buttonStyle(.borderless)
             .disabled(!pane.canGoForward)
@@ -83,48 +93,40 @@ public struct OmnibarView: View {
                 store.goUp(in: slot)
             } label: {
                 Image(systemName: "arrow.up")
-                    .frame(width: 24, height: 24)
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 26, height: 26)
             }
             .buttonStyle(.borderless)
-            .disabled(!pane.canGoUp)
+            .disabled(!pane.canGoUp || pane.isHome)
             .help(store.keybindingPreset == .macNative ? "Enclosing Folder (⌘↑)" : "Up (Alt+↑)")
             .accessibilityLabel("Up one folder")
-
-            Button {
-                store.refresh(in: slot)
-            } label: {
-                if pane.isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 24, height: 24)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .frame(width: 24, height: 24)
-                }
-            }
-            .buttonStyle(.borderless)
-            .help(store.keybindingPreset == .macNative ? "Refresh (⌘R)" : "Refresh (F5)")
-            .accessibilityLabel("Refresh folder")
         }
     }
 
     private var addressBarPill: some View {
         HStack(spacing: 6) {
-            Button {
-                store.toggleBookmark(for: pane.currentURL)
-            } label: {
-                Image(systemName: store.bookmarks.contains(pane.currentURL.standardizedFileURL) ? "star.fill" : "folder.fill")
-                    .foregroundStyle(store.bookmarks.contains(pane.currentURL.standardizedFileURL) ? Color.accentColor : .secondary)
-                    .font(.subheadline)
+            if pane.isHome {
+                Image(systemName: "house.fill")
+                    .font(.caption)
+                    .foregroundStyle(store.accentColor)
+            } else {
+                Button {
+                    store.toggleBookmark(for: pane.currentURL)
+                } label: {
+                    let isPinned = store.bookmarks.contains(pane.currentURL.standardizedFileURL)
+                    Image(systemName: isPinned ? "pin.fill" : "internaldrive")
+                        .foregroundStyle(isPinned ? store.accentColor : ExplorerTokens.textSecondary(for: colorScheme))
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .help("Pin or unpin current folder in Quick Access")
+                .accessibilityLabel("Toggle Quick Access pin")
             }
-            .buttonStyle(.plain)
-            .help("Pin or unpin current folder in Quick Access")
-            .accessibilityLabel("Toggle bookmark")
 
             if isEditingPath {
                 TextField("Enter path (supports ~/)", text: $pathDraft)
                     .textFieldStyle(.plain)
-                    .font(.callout.monospaced())
+                    .font(.system(size: 13, design: .monospaced))
                     .focused($isPathFieldFocused)
                     .onSubmit {
                         let target = pathDraft
@@ -143,32 +145,43 @@ public struct OmnibarView: View {
                     store.navigateFromOmnibar(target, in: slot)
                 } label: {
                     Image(systemName: "arrow.right.circle.fill")
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(store.accentColor)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Go to path")
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 3) {
-                        let crumbs = PathTokenizer.breadcrumbs(for: pane.currentURL)
-                        ForEach(Array(crumbs.enumerated()), id: \.element.id) { index, crumb in
-                            if index > 0 {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
+                        if pane.isHome {
+                            Text("Home")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
+                                .padding(.horizontal, 4)
+                        } else {
+                            let crumbs = PathTokenizer.breadcrumbs(for: pane.currentURL)
+                            ForEach(Array(crumbs.enumerated()), id: \.element.id) { index, crumb in
+                                if index > 0 {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme).opacity(0.65))
+                                }
+                                Button(crumb.title) {
+                                    store.navigate(to: crumb.url, in: slot)
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 13, weight: index == crumbs.count - 1 ? .semibold : .regular))
+                                .foregroundStyle(
+                                    index == crumbs.count - 1
+                                        ? ExplorerTokens.textPrimary(for: colorScheme)
+                                        : ExplorerTokens.textSecondary(for: colorScheme)
+                                )
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .fill(index == crumbs.count - 1 ? Color.primary.opacity(0.05) : Color.clear)
+                                )
                             }
-                            Button(crumb.title) {
-                                store.navigate(to: crumb.url, in: slot)
-                            }
-                            .buttonStyle(.plain)
-                            .font(.callout.weight(index == crumbs.count - 1 ? .medium : .regular))
-                            .foregroundStyle(index == crumbs.count - 1 ? .primary : .secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(Color.primary.opacity(index == crumbs.count - 1 ? 0.06 : 0.0))
-                            )
                         }
                     }
                     .padding(.vertical, 2)
@@ -177,70 +190,134 @@ public struct OmnibarView: View {
                 .onTapGesture {
                     beginEditingPath()
                 }
-                Spacer(minLength: 0)
-                Button {
-                    beginEditingPath()
+
+                Spacer(minLength: 4)
+
+                // Quick locations dropdown chevron
+                Menu {
+                    Button {
+                        store.navigateHome(in: slot)
+                    } label: {
+                        Label("Home", systemImage: "house")
+                    }
+                    Divider()
+                    ForEach(store.bookmarks, id: \.self) { url in
+                        Button {
+                            store.navigate(to: url, in: slot)
+                        } label: {
+                            Label(PaneState.displayTitle(for: url), systemImage: "folder")
+                        }
+                    }
+                    Divider()
+                    Button {
+                        beginEditingPath()
+                    } label: {
+                        Label("Edit Path…", systemImage: "pencil")
+                    }
                 } label: {
-                    Image(systemName: "pencil")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                        .frame(width: 20, height: 20)
+                }
+                .omnibarBorderlessMenu()
+                .fixedSize()
+                .accessibilityLabel("Quick path locations")
+
+                Button {
+                    store.refresh(in: slot)
+                } label: {
+                    if pane.isLoading {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .frame(width: 20, height: 20)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                            .frame(width: 20, height: 20)
+                    }
                 }
                 .buttonStyle(.plain)
-                .help("Edit path (⌘L)")
-                .accessibilityLabel("Edit address bar path")
+                .help(store.keybindingPreset == .macNative ? "Refresh (⌘R)" : "Refresh (F5)")
+                .accessibilityLabel("Refresh folder")
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .frame(minHeight: 32)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(.quaternary.opacity(0.45))
+            RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                .fill(ExplorerTokens.surface(for: colorScheme))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isEditingPath ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                .strokeBorder(
+                    isEditingPath ? store.accentColor.opacity(0.75) : ExplorerTokens.divider(for: colorScheme),
+                    lineWidth: 1
+                )
         )
     }
 
-    private var filterField: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    private var searchBox: some View {
+        HStack(spacing: 6) {
             TextField(
-                "Filter…",
+                searchPlaceholder,
                 text: Binding(
-                    get: { store.pane(for: slot).filterText },
-                    set: { store.setFilterText($0, in: slot) }
+                    get: {
+                        store.isSearchMode ? store.searchQuery : store.pane(for: slot).filterText
+                    },
+                    set: { newValue in
+                        if store.isSearchMode {
+                            store.performSearch(newValue)
+                        } else {
+                            store.setFilterText(newValue, in: slot)
+                        }
+                    }
                 )
             )
             .textFieldStyle(.plain)
-            .font(.callout)
+            .font(.system(size: 13))
             .focused($isSearchFieldFocused)
+            .onSubmit {
+                let query = store.isSearchMode ? store.searchQuery : store.pane(for: slot).filterText
+                if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    store.performSearch(query)
+                }
+            }
 
-            if !pane.filterText.isEmpty {
+            if (store.isSearchMode && !store.searchQuery.isEmpty) || !pane.filterText.isEmpty {
                 Button {
-                    store.setFilterText("", in: slot)
+                    if store.isSearchMode {
+                        store.clearSearch()
+                    } else {
+                        store.setFilterText("", in: slot)
+                    }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Clear filter")
+                .accessibilityLabel("Clear search")
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .frame(minWidth: 130, maxWidth: 200)
+        .padding(.horizontal, 10)
+        .frame(minWidth: 170, maxWidth: 230, minHeight: 32)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(.quaternary.opacity(0.45))
+            RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                .fill(ExplorerTokens.surface(for: colorScheme))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isSearchFieldFocused ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.08), lineWidth: 1)
+            RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                .strokeBorder(
+                    isSearchFieldFocused ? store.accentColor.opacity(0.75) : ExplorerTokens.divider(for: colorScheme),
+                    lineWidth: 1
+                )
         )
     }
 
@@ -256,6 +333,17 @@ public struct OmnibarView: View {
         }
         isEditingPath = true
         isPathFieldFocused = true
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func omnibarBorderlessMenu() -> some View {
+        #if os(macOS)
+        self.menuStyle(.borderlessButton)
+        #else
+        self
+        #endif
     }
 }
 #endif

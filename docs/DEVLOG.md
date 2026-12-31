@@ -108,3 +108,20 @@
 - **Living Docs & Automation:** Created `TASK_SHEET.md`, `TECH_STACK.md`, `ERROR_CATALOG.md`, `RCA_LOG.md` (`RCA-001`–`RCA-005`), `APP_DOCS.md`, generated squircle app icon (`docs/assets/mcfiles_app_icon.jpg`), built standalone interactive design preview artifact (`mcfiles_design_preview.html`), and scheduled daily **09:00 IST** documentation sync trigger.
 - **Tooling Scripts Added:** `scripts/static-audit.py`, `scripts/build-macos-adhoc.sh` (\$0 ad-hoc universal build), `scripts/check-helpers-macos.sh`.
 - **Owner Direction:** Visual UX polish is **on hold** until owner supplies UX references — focusing next on backend wiring (`ExplorerStore` ↔ backend actors), `LocalFileSystemProvider` / `TransferEngine` integration, and preparing for first manual macOS CI run.
+
+## 2026-12-31 — Entry 011: FileFlow Brand System, `DESIGN.md`, Duplicates, Storage & Full UI Complete
+- Received owner's UX references, **`fileflow-brand-design-0nwf0s.zip`**, and **`FileFlow_Coding_Agent_Kit-v81tow.zip`**.
+- Archived assets in `docs/assets/` (`ux_ref_1_home_search_grid.png`, `ux_ref_2_details_transfer_preview.png`, `brand/*.png`) and `docs/design_tokens.json`.
+- Established **`DESIGN.md`** at repository root as permanent single source of truth (Light `#007AFF`/`#F8F9FC`/`#FFFFFF`/`#E5E5EA`/`#1D1D1F`; Dark `#0A84FF`/`#17181C`/`#22242A`/`#2B2E36`/`#383B44`/`#F5F5F7`; `4pt` grid, `232pt` sidebar, `48pt` toolbar, `32pt` compact row, `8pt`/`12pt` radii).
+- **Backend Feature Engineer complete:**
+  - `ThemeModels.swift` (`FileFlowPalette`, `FileFlowDesignTokens` — 0 missing HEX tokens vs `design_tokens.json`)
+  - `PreferencesModels.swift` (Home landing, Details default, backward-compatible `Codable`)
+  - `DuplicateFinderService.swift` (3-stage size → 64KB head+tail → full SHA-256)
+  - `StorageUsageAnalyzer.swift` (category summaries, top folders, largest files, symlink-loop safe)
+  - Expanded Swift `Testing` suites across `McFilesCoreTests`, `McFilesTransfersTests`, `McFilesDiagnosticsTests`.
+- **SwiftUI UX Engineer complete (`Sources/McFilesUI/`):**
+  - Created `HomeDashboardView.swift`, `SearchResultsView.swift`, `TransferSpeedHUD.swift` (live green `Canvas` speed graph!)
+  - Upgraded `ExplorerTheme.swift`, `ExplorerStore.swift`, `OmnibarView.swift`, `CommandToolbarView.swift`, `SidebarView.swift`, `StatusBarView.swift`, `FileContentViews.swift` (Details/Tags, Grid thumbnails w/ checkmark, Preview Pane, right-click icon strip), `ExplorerSheets.swift` (`DuplicateFinderSheet`, `StorageUsageSheet`, Theme/Appearance Settings), and `McFilesShellView.swift`.
+- **Static Audit (`scripts/static-audit.py`):** **PASSED — `71 Swift files, 27,982 lines, 223 public types, 0 collisions, 0 issues`**, 0 unguarded macOS APIs in `McFilesUI`.
+- **Status cadence preference recorded:** Owner prefers concise **Status · Progress · ETA** updates during active builds (temporary 15-min heartbeat canceled now that wave completed; permanent daily **09:00 IST** doc sync remains active).
+- **Open question for owner:** Confirm factory default keyboard preset — **Native macOS** (`Return` rename, `⌘O` open, `⌘Delete` trash) vs **Windows Explorer** (`F2` rename, `Return` open, `Delete` trash) — both presets are already built!

@@ -368,4 +368,128 @@ struct McFilesCoreTests {
         #expect(PathAutocomplete.suggestions(for: "   ", candidates: candidates, homeDirectory: home).isEmpty)
         #expect(PathAutocomplete.suggestions(for: "doc", candidates: candidates, homeDirectory: home).isEmpty)
     }
+
+    @Test("AppPreferences defaults to Home landing and Details view and decodes legacy JSON safely")
+    func preferencesBackwardCompatibilityAndDefaults() throws {
+        let defaults = AppPreferences.default
+        #expect(defaults.launchOnHome)
+        #expect(defaults.defaultViewMode == .details)
+        #expect(defaults.defaultFolderViewMode == .details)
+        #expect(defaults.themeID == .azure)
+        #expect(defaults.appearanceMode == .system)
+
+        // Legacy payload written before themeID, appearanceMode, launchOnHome, and defaultFolderViewMode existed.
+        let legacyJSON = """
+        {
+          "keybindingPreset": "windowsExplorer",
+          "foldersFirst": false,
+          "showHiddenFiles": true,
+          "skipMacMetadataOnWindowsDrives": false,
+          "defaultViewMode": "grid",
+          "restoreSessionOnLaunch": false,
+          "confirmPermanentDelete": false,
+          "preferredTerminal": "iTerm2"
+        }
+        """
+        let decodedLegacy = try JSONDecoder().decode(AppPreferences.self, from: Data(legacyJSON.utf8))
+        #expect(decodedLegacy.keybindingPreset == .windowsExplorer)
+        #expect(!decodedLegacy.foldersFirst)
+        #expect(decodedLegacy.showHiddenFiles)
+        #expect(!decodedLegacy.skipMacMetadataOnWindowsDrives)
+        #expect(decodedLegacy.defaultViewMode == .grid)
+        #expect(!decodedLegacy.restoreSessionOnLaunch)
+        #expect(!decodedLegacy.confirmPermanentDelete)
+        #expect(decodedLegacy.preferredTerminal == .iTerm2)
+        #expect(decodedLegacy.themeID == .azure)
+        #expect(decodedLegacy.appearanceMode == .system)
+        #expect(decodedLegacy.launchOnHome)
+        #expect(decodedLegacy.defaultFolderViewMode == .details)
+
+        // Round-trip modern preferences with custom theme and appearance settings.
+        let custom = AppPreferences(
+            keybindingPreset: .macNative,
+            defaultViewMode: .details,
+            preferredTerminal: .warp,
+            themeID: .midnightSlate,
+            appearanceMode: .dark,
+            launchOnHome: false,
+            defaultFolderViewMode: .list
+        )
+        let roundTripped = try JSONDecoder().decode(AppPreferences.self, from: JSONEncoder().encode(custom))
+        #expect(roundTripped == custom)
+    }
+
+    @Test("ThemeModels exposes official FileFlow light/dark palette tokens, themes, tags, and tiles")
+    func themeModelsAndFileFlowTokens() throws {
+        // Exact official FileFlow Light Mode tokens.
+        let light = FileFlowDesignTokens.light
+        #expect(light.accentHex == "#007AFF")
+        #expect(light.accentSoftHex == "#EAF3FF")
+        #expect(light.accentSecondaryHex == "#5AC8FA")
+        #expect(light.purpleHex == "#AF52DE")
+        #expect(light.successHex == "#34C759")
+        #expect(light.warningHex == "#FF9500")
+        #expect(light.dangerHex == "#FF3B30")
+        #expect(light.textPrimaryHex == "#1D1D1F")
+        #expect(light.textSecondaryHex == "#6E6E73")
+        #expect(light.backgroundHex == "#F8F9FC")
+        #expect(light.surfaceHex == "#FFFFFF")
+        #expect(light.dividerHex == "#E5E5EA")
+
+        // Exact official FileFlow Dark Mode tokens.
+        let dark = FileFlowDesignTokens.dark
+        #expect(dark.backgroundHex == "#17181C")
+        #expect(dark.surfaceHex == "#22242A")
+        #expect(dark.elevatedSurfaceHex == "#2B2E36")
+        #expect(dark.textPrimaryHex == "#F5F5F7")
+        #expect(dark.textSecondaryHex == "#A1A1AA")
+        #expect(dark.dividerHex == "#383B44")
+        #expect(dark.accentHex == "#0A84FF")
+
+        // Layout constants match design_tokens.json.
+        #expect(FileFlowDesignTokens.brandName == "FileFlow")
+        #expect(FileFlowDesignTokens.sidebarWidthPt == 232)
+        #expect(FileFlowDesignTokens.toolbarHeightPt == 48)
+        #expect(FileFlowDesignTokens.compactRowHeightPt == 32)
+        #expect(FileFlowDesignTokens.controlRadiusPt == 8)
+        #expect(FileFlowDesignTokens.cardRadiusPt == 12)
+
+        // Palette resolution honors explicit light/dark and system polarity.
+        #expect(FileFlowPalette.resolved(for: .light, isDarkEnvironment: true) == light)
+        #expect(FileFlowPalette.resolved(for: .dark, isDarkEnvironment: false) == dark)
+        #expect(FileFlowPalette.resolved(for: .system, isDarkEnvironment: false) == light)
+        #expect(FileFlowPalette.resolved(for: .system, isDarkEnvironment: true) == dark)
+
+        // Themes cover every AppThemeID and round-trip via Codable.
+        #expect(Set(AppThemeDefinition.allThemes.map(\.id)) == Set(AppThemeID.allCases))
+        #expect(AppThemeDefinition.theme(for: .system).accentHex == "#007AFF")
+        #expect(AppThemeDefinition.theme(for: .system).badgeTintHex == "#EAF3FF")
+        #expect(AppThemeDefinition.theme(for: .azure).accentHex == "#007AFF")
+        #expect(AppThemeDefinition.theme(for: .azure).secondaryHex == "#5AC8FA")
+
+        let decodedPalette = try JSONDecoder().decode(FileFlowPalette.self, from: JSONEncoder().encode(light))
+        #expect(decodedPalette == light)
+
+        let decodedMode = try JSONDecoder().decode(AppAppearanceMode.self, from: JSONEncoder().encode(AppAppearanceMode.dark))
+        #expect(decodedMode == .dark)
+        #expect(AppAppearanceMode.system.displayName == "System")
+        #expect(AppAppearanceMode.light.displayName == "Light")
+        #expect(AppAppearanceMode.dark.displayName == "Dark")
+
+        // Default tags and Quick Access tiles align with FileFlow semantic tokens.
+        #expect(AppTagDefinition.defaults.count == 5)
+        #expect(AppTagDefinition.defaultTag(named: "  WORK ")?.colorHex == "#007AFF")
+        #expect(AppTagDefinition.defaultTag(named: "important")?.colorHex == "#FF3B30")
+        #expect(AppTagDefinition.defaultTag(named: "media")?.colorHex == "#AF52DE")
+        #expect(AppTagDefinition.defaultTag(named: "archive")?.colorHex == "#34C759")
+        #expect(AppTagDefinition.defaultTag(named: "personal")?.colorHex == "#FF9500")
+        #expect(AppTagDefinition.defaultTag(named: "missing") == nil)
+
+        #expect(QuickAccessTileColor.tileColor(forFolderNamed: "Documents")?.primaryHex == "#007AFF")
+        #expect(QuickAccessTileColor.tileColor(forFolderNamed: "Documents")?.tintHex == "#EAF3FF")
+        #expect(QuickAccessTileColor.tileColor(forFolderNamed: "pictures")?.primaryHex == "#AF52DE")
+        #expect(QuickAccessTileColor.tileColor(forFolderNamed: "DOWNLOADS")?.primaryHex == "#34C759")
+        #expect(QuickAccessTileColor.tileColor(forFolderNamed: "music")?.primaryHex == "#FF9500")
+        #expect(QuickAccessTileColor.tileColor(forFolderNamed: "Other") == nil)
+    }
 }

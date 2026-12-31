@@ -3,7 +3,7 @@
 import McFilesCore
 import SwiftUI
 
-/// Dual-pane container hosting the primary active tab and optional secondary pane.
+/// Dual-pane container hosting Home Dashboard, Search Results, or active primary/secondary panes.
 public struct ExplorerSplitContainerView: View {
     @Bindable var store: ExplorerStore
 
@@ -12,7 +12,10 @@ public struct ExplorerSplitContainerView: View {
     }
 
     public var body: some View {
-        if store.isDualPaneEnabled {
+        if store.isSearchMode {
+            SearchResultsView(store: store)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if store.isDualPaneEnabled {
             #if os(macOS)
             HSplitView {
                 paneContainer(slot: .primary)
@@ -38,20 +41,24 @@ public struct ExplorerSplitContainerView: View {
     @ViewBuilder
     private func paneContainer(slot: PaneSlot) -> some View {
         let isFocused = !store.isDualPaneEnabled || store.focusedPaneSlot == slot
+        let pane = store.pane(for: slot)
         VStack(spacing: 0) {
             if store.isDualPaneEnabled {
                 dualPaneHeader(slot: slot, isFocused: isFocused)
                 OmnibarView(store: store, slot: slot, showsFilterField: true)
-                    .background(Color.primary.opacity(0.02))
                 Divider()
             }
 
-            FileBrowserPaneView(store: store, slot: slot)
+            if pane.isHome {
+                HomeDashboardView(store: store)
+            } else {
+                FileBrowserPaneView(store: store, slot: slot)
+            }
         }
         .overlay(alignment: .top) {
             if store.isDualPaneEnabled && isFocused {
                 Rectangle()
-                    .fill(Color.accentColor)
+                    .fill(store.accentColor)
                     .frame(height: 2)
             }
         }
@@ -70,7 +77,7 @@ public struct ExplorerSplitContainerView: View {
         return HStack(spacing: 6) {
             Image(systemName: slot == .primary ? "1.circle.fill" : "2.circle.fill")
                 .font(.caption)
-                .foregroundStyle(isFocused ? Color.accentColor : .secondary)
+                .foregroundStyle(isFocused ? store.accentColor : .secondary)
             Text(pane.title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isFocused ? .primary : .secondary)
@@ -90,15 +97,16 @@ public struct ExplorerSplitContainerView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(isFocused ? Color.accentColor.opacity(0.08) : Color.primary.opacity(0.03))
+        .background(isFocused ? store.accentColor.opacity(0.08) : Color.primary.opacity(0.03))
     }
 }
 
-/// Renders one directory pane in Details, Grid, List, or Compact view mode.
+/// Renders one directory pane in Details (default), Grid, List, or Compact view mode.
 public struct FileBrowserPaneView: View {
     @Bindable var store: ExplorerStore
     public let slot: PaneSlot
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var renamingItemID: URL?
     @State private var renameDraft = ""
     @FocusState private var renameFieldFocused: Bool
@@ -120,6 +128,10 @@ public struct FileBrowserPaneView: View {
         !store.isDualPaneEnabled || store.focusedPaneSlot == slot
     }
 
+    private var rowHeight: CGFloat {
+        store.isCompactRowDensity ? ExplorerTokens.compactRowHeight : ExplorerTokens.comfortableRowHeight
+    }
+
     public var body: some View {
         Group {
             if let errorMessage = pane.errorMessage {
@@ -129,7 +141,7 @@ public struct FileBrowserPaneView: View {
                     ProgressView()
                     Text("Loading \(pane.title)…")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if items.isEmpty {
@@ -147,6 +159,7 @@ public struct FileBrowserPaneView: View {
                 }
             }
         }
+        .background(ExplorerTokens.surface(for: colorScheme))
         .onChange(of: store.renameRequestToken) { _, _ in
             guard isFocusedSlot,
                   store.selectedItems.count == 1,
@@ -155,18 +168,19 @@ public struct FileBrowserPaneView: View {
         }
     }
 
-    // MARK: - Details View (Sortable Columns, Folder-First, Ghosted Cut)
+    // MARK: - Details View (Default inside folders — `32pt` compact / `40pt` comfortable + Tags column)
     private var detailsView: some View {
         VStack(spacing: 0) {
             detailsHeaderRow
             Divider()
+                .overlay(ExplorerTokens.divider(for: colorScheme))
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(items) { item in
                         detailsRow(for: item)
                         Divider()
-                            .opacity(0.35)
-                            .padding(.leading, 36)
+                            .overlay(ExplorerTokens.divider(for: colorScheme).opacity(0.55))
+                            .padding(.leading, 40)
                     }
                 }
             }
@@ -174,21 +188,23 @@ public struct FileBrowserPaneView: View {
     }
 
     private var detailsHeaderRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: ExplorerTokens.spaceSM) {
             sortHeaderButton(title: "Name", field: .name)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            sortHeaderButton(title: "Date Modified", field: .modifiedAt)
-                .frame(width: 145, alignment: .leading)
+            sortHeaderButton(title: "Date modified", field: .modifiedAt)
+                .frame(width: 142, alignment: .leading)
             sortHeaderButton(title: "Type", field: .typeDescription)
-                .frame(width: 115, alignment: .leading)
+                .frame(width: 112, alignment: .leading)
             sortHeaderButton(title: "Size", field: .sizeBytes)
-                .frame(width: 85, alignment: .trailing)
+                .frame(width: 82, alignment: .trailing)
+            Text("Tags")
+                .frame(width: 96, alignment: .leading)
         }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color.primary.opacity(0.03))
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+        .padding(.horizontal, ExplorerTokens.spaceMD)
+        .frame(height: 28)
+        .background(ExplorerTokens.background(for: colorScheme))
     }
 
     private func sortHeaderButton(title: String, field: SortField) -> some View {
@@ -206,26 +222,30 @@ public struct FileBrowserPaneView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Sort by \(title)")
     }
 
     private func detailsRow(for item: FileItem) -> some View {
         let isSelected = pane.selectedIDs.contains(item.id)
-        return HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                fileIcon(for: item, size: 16)
+        return HStack(spacing: ExplorerTokens.spaceSM) {
+            HStack(spacing: ExplorerTokens.spaceSM) {
+                FileTypeBadgeIcon(item: item, size: store.isCompactRowDensity ? 17 : 20)
                 itemNameOrEditor(for: item)
+                    .font(.system(size: store.isCompactRowDensity ? 13 : 14))
+                    .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
                 if item.isReadOnly {
                     Image(systemName: "lock.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 10))
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                        .accessibilityLabel("Read-only")
                 }
                 if item.isCutGhost {
                     Text("Cut")
-                        .font(.system(size: 9, weight: .semibold))
-                        .padding(.horizontal, 4)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .padding(.horizontal, 5)
                         .padding(.vertical, 1)
-                        .background(Color.orange.opacity(0.18))
-                        .foregroundStyle(.orange)
+                        .background(ExplorerTokens.warning.opacity(0.18))
+                        .foregroundStyle(ExplorerTokens.warning)
                         .clipShape(Capsule())
                 }
                 Spacer(minLength: 0)
@@ -233,26 +253,33 @@ public struct FileBrowserPaneView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Text(ExplorerFormatting.shortDate(item.modifiedAt))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 .lineLimit(1)
-                .frame(width: 145, alignment: .leading)
+                .frame(width: 142, alignment: .leading)
 
             Text(item.typeDescription.isEmpty ? (item.isDirectoryLike ? "Folder" : "File") : item.typeDescription)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 .lineLimit(1)
-                .frame(width: 115, alignment: .leading)
+                .frame(width: 112, alignment: .leading)
 
             Text(item.isDirectoryLike ? "—" : ExplorerFormatting.byteCount(item.sizeBytes))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12, design: .monospaced).monospacedDigit())
+                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 .lineLimit(1)
-                .frame(width: 85, alignment: .trailing)
+                .frame(width: 82, alignment: .trailing)
+
+            tagPillCell(for: item)
+                .frame(width: 96, alignment: .leading)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+        .padding(.horizontal, ExplorerTokens.spaceMD)
+        .frame(height: rowHeight)
+        .background(
+            isSelected
+                ? ExplorerTokens.accentSoft(for: store.accentColor, colorScheme: colorScheme)
+                : Color.clear
+        )
         .opacity(itemOpacity(for: item))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
@@ -265,54 +292,110 @@ public struct FileBrowserPaneView: View {
         .contextMenu {
             itemContextMenu(for: item)
         }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    // MARK: - Grid View
-    private var gridView: some View {
-        let columns = [GridItem(.adaptive(minimum: 116, maximum: 148), spacing: 12)]
-        return ScrollView {
-            LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(items) { item in
-                    let isSelected = pane.selectedIDs.contains(item.id)
-                    VStack(spacing: 6) {
-                        fileIcon(for: item, size: 40)
-                            .frame(height: 46)
-                        itemNameOrEditor(for: item, multiline: true)
-                            .font(.callout)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                        if !item.isDirectoryLike {
-                            Text(ExplorerFormatting.byteCount(item.sizeBytes))
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, minHeight: 108, alignment: .top)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.025))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(isSelected ? Color.accentColor.opacity(0.6) : Color.clear, lineWidth: 1.5)
-                    )
-                    .opacity(itemOpacity(for: item))
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) {
-                        store.focusedPaneSlot = slot
-                        store.openItem(item, in: slot)
-                    }
-                    .onTapGesture(count: 1) {
-                        handleSingleTap(item: item)
-                    }
-                    .contextMenu {
-                        itemContextMenu(for: item)
-                    }
+    @ViewBuilder
+    private func tagPillCell(for item: FileItem) -> some View {
+        if let firstTag = item.tags.first {
+            let color = ExplorerTagOption.color(forTagName: firstTag)
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 6, height: 6)
+                Text(firstTag)
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
+                    .lineLimit(1)
+                if item.tags.count > 1 {
+                    Text("+\(item.tags.count - 1)")
+                        .font(.system(size: 9, design: .monospaced))
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 }
             }
-            .padding(14)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(color.opacity(0.14)))
+        } else {
+            EmptyView()
         }
+    }
+
+    // MARK: - Grid View (Rounded thumbnails + selection ring & checkmark)
+    private var gridView: some View {
+        let columns = [GridItem(.adaptive(minimum: 128, maximum: 164), spacing: 14)]
+        return ScrollView {
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(items) { item in
+                    gridTile(for: item)
+                }
+            }
+            .padding(ExplorerTokens.spaceLG)
+        }
+        .background(ExplorerTokens.background(for: colorScheme))
+    }
+
+    private func gridTile(for item: FileItem) -> some View {
+        let isSelected = pane.selectedIDs.contains(item.id)
+        return VStack(spacing: ExplorerTokens.spaceSM) {
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                    .fill(ExplorerTokens.surface(for: colorScheme))
+                    .frame(height: 86)
+                    .overlay {
+                        if ExplorerImageLoader.isImage(item: item) {
+                            AsyncThumbnailView(url: item.url, maxPixelDimension: 260)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous))
+                        } else {
+                            FileTypeBadgeIcon(item: item, size: 38)
+                        }
+                    }
+
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white, store.accentColor)
+                        .padding(5)
+                }
+            }
+
+            itemNameOrEditor(for: item, multiline: true)
+                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? .white : ExplorerTokens.textPrimary(for: colorScheme))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isSelected ? store.accentColor : Color.clear)
+                )
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, minHeight: 132, alignment: .top)
+        .background(
+            RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                .fill(isSelected ? ExplorerTokens.accentSoft(for: store.accentColor, colorScheme: colorScheme) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                .strokeBorder(isSelected ? store.accentColor : ExplorerTokens.divider(for: colorScheme).opacity(0.6), lineWidth: isSelected ? 2 : 1)
+        )
+        .opacity(itemOpacity(for: item))
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) {
+            store.focusedPaneSlot = slot
+            store.openItem(item, in: slot)
+        }
+        .onTapGesture(count: 1) {
+            handleSingleTap(item: item)
+        }
+        .contextMenu {
+            itemContextMenu(for: item)
+        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - List View
@@ -322,10 +405,11 @@ public struct FileBrowserPaneView: View {
                 ForEach(items) { item in
                     let isSelected = pane.selectedIDs.contains(item.id)
                     HStack(spacing: 10) {
-                        fileIcon(for: item, size: 22)
+                        FileTypeBadgeIcon(item: item, size: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             itemNameOrEditor(for: item)
-                                .font(.body)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
                             HStack(spacing: 6) {
                                 Text(item.isDirectoryLike ? "Folder" : ExplorerFormatting.byteCount(item.sizeBytes))
                                 if let modified = item.modifiedAt {
@@ -333,21 +417,22 @@ public struct FileBrowserPaneView: View {
                                     Text(ExplorerFormatting.shortDate(modified))
                                 }
                             }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                         }
                         Spacer()
+                        tagPillCell(for: item)
                         if item.isDirectoryLike {
                             Image(systemName: "chevron.right")
                                 .font(.caption2)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, ExplorerTokens.spaceMD)
                     .padding(.vertical, 7)
                     .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(isSelected ? Color.accentColor.opacity(0.16) : Color.clear)
+                        RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                            .fill(isSelected ? ExplorerTokens.accentSoft(for: store.accentColor, colorScheme: colorScheme) : Color.clear)
                     )
                     .opacity(itemOpacity(for: item))
                     .contentShape(Rectangle())
@@ -363,29 +448,30 @@ public struct FileBrowserPaneView: View {
                     }
                 }
             }
-            .padding(8)
+            .padding(ExplorerTokens.spaceSM)
         }
     }
 
     // MARK: - Compact View
     private var compactView: some View {
-        let columns = [GridItem(.adaptive(minimum: 185, maximum: 260), spacing: 6)]
+        let columns = [GridItem(.adaptive(minimum: 190, maximum: 260), spacing: 6)]
         return ScrollView {
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(items) { item in
                     let isSelected = pane.selectedIDs.contains(item.id)
                     HStack(spacing: 6) {
-                        fileIcon(for: item, size: 14)
+                        FileTypeBadgeIcon(item: item, size: 14)
                         itemNameOrEditor(for: item)
-                            .font(.callout)
+                            .font(.system(size: 13))
+                            .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
                             .lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .frame(height: ExplorerTokens.compactRowHeight - 4)
                     .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.clear)
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isSelected ? ExplorerTokens.accentSoft(for: store.accentColor, colorScheme: colorScheme) : Color.clear)
                     )
                     .opacity(itemOpacity(for: item))
                     .contentShape(Rectangle())
@@ -401,20 +487,25 @@ public struct FileBrowserPaneView: View {
                     }
                 }
             }
-            .padding(8)
+            .padding(ExplorerTokens.spaceSM)
         }
     }
 
     // MARK: - Empty / Error States
     private var emptyStateView: some View {
         VStack(spacing: 10) {
-            Image(systemName: pane.filterText.isEmpty ? "folder" : "magnifyingglass")
+            Image(systemName: pane.filterText.isEmpty && store.activeTagFilter == nil ? "folder" : "magnifyingglass")
                 .font(.system(size: 36))
-                .foregroundStyle(.tertiary)
-            Text(pane.filterText.isEmpty ? "This folder is empty" : "No matches for \"\(pane.filterText)\"")
+                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme).opacity(0.55))
+            Text(emptyTitle)
                 .font(.headline)
-                .foregroundStyle(.secondary)
-            if pane.filterText.isEmpty {
+                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+            if let tag = store.activeTagFilter {
+                Button("Clear Tag Filter (\(tag))") {
+                    store.filterByTag(nil)
+                }
+                .buttonStyle(.bordered)
+            } else if pane.filterText.isEmpty {
                 Button("New Folder") {
                     store.showNewFolderDialog = true
                 }
@@ -430,16 +521,26 @@ public struct FileBrowserPaneView: View {
         .padding()
     }
 
+    private var emptyTitle: String {
+        if let tag = store.activeTagFilter {
+            return "No items tagged \"\(tag)\" here"
+        }
+        if !pane.filterText.isEmpty {
+            return "No matches for \"\(pane.filterText)\""
+        }
+        return "This folder is empty"
+    }
+
     private func errorStateView(message: String) -> some View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 36))
-                .foregroundStyle(.orange)
+                .foregroundStyle(ExplorerTokens.warning)
             Text("Unable to Open Folder")
                 .font(.headline)
             Text(message)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
             HStack(spacing: 10) {
@@ -481,28 +582,6 @@ public struct FileBrowserPaneView: View {
         }
     }
 
-    private func fileIcon(for item: FileItem, size: CGFloat) -> some View {
-        Image(systemName: ExplorerFormatting.symbolName(for: item))
-            .font(.system(size: size))
-            .foregroundStyle(iconColor(for: item))
-            .frame(width: size + 4)
-    }
-
-    private func iconColor(for item: FileItem) -> Color {
-        if item.kind == .directory {
-            return Color.accentColor
-        }
-        switch item.fileExtension {
-        case "png", "jpg", "jpeg", "heic", "gif", "webp": return .purple
-        case "mp4", "mov", "mkv", "avi": return .pink
-        case "mp3", "m4a", "wav", "flac": return .orange
-        case "pdf": return .red
-        case "zip", "tar", "gz", "dmg", "iso": return .brown
-        case "swift", "rs", "go", "py", "js", "ts": return .teal
-        default: return .secondary
-        }
-    }
-
     private func itemOpacity(for item: FileItem) -> Double {
         if item.isCutGhost { return 0.42 }
         if item.isHidden { return 0.65 }
@@ -539,8 +618,44 @@ public struct FileBrowserPaneView: View {
         store.rename(item: item, to: draft)
     }
 
+    // Windows-11-style compact icon action section + clean labeled actions below
     @ViewBuilder
     private func itemContextMenu(for item: FileItem) -> some View {
+        ControlGroup {
+            Button {
+                store.setSelection([item.id], in: slot)
+                store.cutSelected()
+            } label: {
+                Label("Cut", systemImage: "scissors")
+            }
+            Button {
+                store.setSelection([item.id], in: slot)
+                store.copySelected()
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+            Button {
+                store.setSelection([item.id], in: slot)
+                beginRename(item)
+            } label: {
+                Label("Rename", systemImage: "pencil")
+            }
+            Button {
+                store.setSelection([item.id], in: slot)
+                store.shareSelected()
+            } label: {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            Button(role: .destructive) {
+                store.setSelection([item.id], in: slot)
+                store.moveSelectedToTrash()
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+
+        Divider()
+
         Button {
             store.openItem(item, in: slot)
         } label: {
@@ -557,22 +672,9 @@ public struct FileBrowserPaneView: View {
             } label: {
                 Label(
                     store.bookmarks.contains(item.url.standardizedFileURL) ? "Unpin from Quick Access" : "Pin to Quick Access",
-                    systemImage: "star"
+                    systemImage: "pin"
                 )
             }
-        }
-        Divider()
-        Button {
-            store.setSelection([item.id], in: slot)
-            store.cutSelected()
-        } label: {
-            Label("Cut", systemImage: "scissors")
-        }
-        Button {
-            store.setSelection([item.id], in: slot)
-            store.copySelected()
-        } label: {
-            Label("Copy", systemImage: "doc.on.doc")
         }
         Button {
             store.setSelection([item.id], in: slot)
@@ -582,11 +684,26 @@ public struct FileBrowserPaneView: View {
         }
         Button {
             store.setSelection([item.id], in: slot)
-            beginRename(item)
+            store.compressSelectedToZip()
         } label: {
-            Label("Rename", systemImage: "pencil")
+            Label("Compress to ZIP", systemImage: "archivebox")
         }
+
+        Menu {
+            ForEach(ExplorerTagOption.defaults) { tag in
+                let hasTag = item.tags.contains { $0.caseInsensitiveCompare(tag.name) == .orderedSame }
+                Button {
+                    store.toggleTag(tag.name, on: item)
+                } label: {
+                    Label(tag.name, systemImage: hasTag ? "checkmark.circle.fill" : "circle.fill")
+                }
+            }
+        } label: {
+            Label("Add Tag", systemImage: "tag")
+        }
+
         Divider()
+
         Button {
             store.setSelection([item.id], in: slot)
             store.copyPathOfSelected()
@@ -597,7 +714,7 @@ public struct FileBrowserPaneView: View {
             store.setSelection([item.id], in: slot)
             store.showProperties = true
         } label: {
-            Label("Properties / Get Info", systemImage: "info.circle")
+            Label("Properties", systemImage: "info.circle")
         }
         if let onOpenInTerminal = store.onOpenInTerminal {
             Button {
@@ -614,19 +731,53 @@ public struct FileBrowserPaneView: View {
                 Label("Reveal in Finder", systemImage: "magnifyingglass")
             }
         }
-        Divider()
-        Button(role: .destructive) {
-            store.setSelection([item.id], in: slot)
-            store.moveSelectedToTrash()
-        } label: {
-            Label("Move to Trash", systemImage: "trash")
+    }
+}
+
+/// Async thumbnail loader reading bytes off the main actor via `ExplorerImageLoader`.
+private struct AsyncThumbnailView: View {
+    let url: URL
+    let maxPixelDimension: CGFloat
+    var onDimensionsLoaded: ((String) -> Void)?
+
+    @State private var image: Image?
+
+    var body: some View {
+        Group {
+            if let image {
+                image
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Color.primary.opacity(0.04)
+                    Image(systemName: "photo")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: url) {
+            let result = await Task.detached(priority: .utility) { () -> (Data, String?)? in
+                guard let data = ExplorerImageLoader.readImageData(at: url) else { return nil }
+                let dims = ExplorerImageLoader.imageDimensionsString(from: data)
+                return (data, dims)
+            }.value
+            if let result {
+                image = ExplorerImageLoader.makeImage(from: result.0, maxPixelDimension: maxPixelDimension)
+                if let dims = result.1 {
+                    onDimensionsLoaded?(dims)
+                }
+            }
         }
     }
 }
 
-/// Right-hand Inspector / Preview pane showing icon, metadata, permissions, and Windows filename hygiene check.
+/// Right-hand Preview & Properties panel matching `ux_ref_2_details_transfer_preview.png`.
 public struct PreviewPaneView: View {
     @Bindable var store: ExplorerStore
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var loadedDimensions: String?
 
     public init(store: ExplorerStore) {
         self.store = store
@@ -636,113 +787,164 @@ public struct PreviewPaneView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Preview")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 Spacer()
                 Button {
                     store.showPreviewPane = false
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close preview pane")
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, ExplorerTokens.spaceMD)
             .padding(.vertical, 8)
 
             Divider()
+                .overlay(ExplorerTokens.divider(for: colorScheme))
 
             if let item = store.selectedItems.first {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            Spacer()
-                            VStack(spacing: 8) {
-                                Image(systemName: ExplorerFormatting.symbolName(for: item))
-                                    .font(.system(size: 56))
-                                    .foregroundStyle(item.isDirectoryLike ? Color.accentColor : .secondary)
-                                Text(item.displayName)
-                                    .font(.headline)
-                                    .multilineTextAlignment(.center)
-                                Text(item.typeDescription.isEmpty ? (item.isDirectoryLike ? "Folder" : "File") : item.typeDescription)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: ExplorerTokens.spaceLG) {
+                        // Thumbnail / Icon hero
+                        VStack(spacing: ExplorerTokens.spaceMD) {
+                            if ExplorerImageLoader.isImage(item: item) {
+                                AsyncThumbnailView(
+                                    url: item.url,
+                                    maxPixelDimension: 480,
+                                    onDimensionsLoaded: { loadedDimensions = $0 }
+                                )
+                                .frame(height: 168)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                                        .strokeBorder(ExplorerTokens.divider(for: colorScheme), lineWidth: 1)
+                                )
+                            } else {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                                        .fill(ExplorerTokens.background(for: colorScheme))
+                                    FileTypeBadgeIcon(item: item, size: 58)
+                                }
+                                .frame(height: 148)
+                                .frame(maxWidth: .infinity)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                                        .strokeBorder(ExplorerTokens.divider(for: colorScheme), lineWidth: 1)
+                                )
                             }
-                            Spacer()
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.displayName)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
+                                    .lineLimit(2)
+                                    .textSelection(.enabled)
+                                Text(item.typeDescription.isEmpty ? (item.isDirectoryLike ? "Folder" : "File") : item.typeDescription)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.top, 12)
 
-                        Divider()
-
+                        // Metadata table
                         VStack(alignment: .leading, spacing: 8) {
-                            metadataRow("Size", item.isDirectoryLike ? "Folder" : ExplorerFormatting.byteCount(item.sizeBytes))
-                            metadataRow("Modified", ExplorerFormatting.shortDate(item.modifiedAt))
-                            metadataRow("Created", ExplorerFormatting.shortDate(item.createdAt))
-                            metadataRow("POSIX Mode", ExplorerFormatting.posixString(item.posixPermissions))
-                            metadataRow("Access", item.isReadOnly ? "Read-Only" : "Read & Write")
+                            metadataRow("Type:", item.typeDescription.isEmpty ? (item.isDirectoryLike ? "Folder" : "File") : item.typeDescription)
+                            metadataRow("Size:", item.isDirectoryLike ? "Folder" : ExplorerFormatting.byteCount(item.sizeBytes))
+                            if let dims = loadedDimensions, ExplorerImageLoader.isImage(item: item) {
+                                metadataRow("Dimensions:", dims)
+                            }
+                            metadataRow("Created:", ExplorerFormatting.shortDate(item.createdAt))
+                            metadataRow("Modified:", ExplorerFormatting.shortDate(item.modifiedAt))
+                            metadataRow("POSIX:", ExplorerFormatting.posixString(item.posixPermissions))
+                            metadataRow("Access:", item.isReadOnly ? "Read-Only" : "Read & Write")
                         }
 
                         let issues = WindowsFilenameSanitizer.issues(for: item.name)
                         if !issues.isEmpty {
                             VStack(alignment: .leading, spacing: 4) {
-                                Label("Windows/exFAT Compatibility", systemImage: "exclamationmark.triangle.fill")
+                                Label("Windows / exFAT Check", systemImage: "exclamationmark.triangle.fill")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(ExplorerTokens.warning)
                                 ForEach(issues, id: \.self) { issue in
                                     Text("• \(issue)")
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                                 }
                             }
-                            .padding(8)
+                            .padding(10)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.orange.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(ExplorerTokens.warning.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous))
                         }
 
                         Divider()
+                            .overlay(ExplorerTokens.divider(for: colorScheme))
 
-                        HStack(spacing: 8) {
-                            Button("Open") {
+                        // Stacked crisp action buttons matching Ref 2
+                        VStack(spacing: ExplorerTokens.spaceSM) {
+                            Button {
                                 store.openItem(item)
+                            } label: {
+                                Text("Open")
+                                    .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
+                            .tint(store.accentColor)
+                            .controlSize(.regular)
 
-                            Button("Info") {
-                                store.showProperties = true
+                            Button {
+                                store.quickLookURL = item.url
+                            } label: {
+                                Text("Quick Look (Space)")
+                                    .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .controlSize(.regular)
+
+                            Button {
+                                store.showProperties = true
+                            } label: {
+                                Text("Properties")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.regular)
                         }
                     }
-                    .padding(12)
+                    .padding(ExplorerTokens.spaceLG)
+                }
+                .onChange(of: item.id) { _, _ in
+                    loadedDimensions = nil
                 }
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "doc.viewfinder")
-                        .font(.system(size: 30))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 32))
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme).opacity(0.55))
                     Text("Select an item to preview")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Color.primary.opacity(0.02))
+        .background(ExplorerTokens.surface(for: colorScheme))
     }
 
     private func metadataRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .top, spacing: 6) {
             Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                 .frame(width: 78, alignment: .leading)
             Text(value)
-                .font(.caption)
+                .font(.system(size: 12, design: label == "POSIX:" ? .monospaced : .default))
+                .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
                 .textSelection(.enabled)
             Spacer(minLength: 0)
         }

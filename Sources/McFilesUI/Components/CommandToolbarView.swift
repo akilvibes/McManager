@@ -3,9 +3,11 @@
 import McFilesCore
 import SwiftUI
 
-/// Single-row Windows-Explorer-inspired Command Toolbar with native macOS defaults.
+/// Single-row `48pt` Command Toolbar matching `DESIGN.md` §4 and `ux_ref_2_details_transfer_preview.png`:
+/// `+ New ▾ | Cut | Copy | Paste | Rename | Share | Delete | Sort ▾ | View ▾ | Properties | More ▾`
 public struct CommandToolbarView: View {
     @Bindable var store: ExplorerStore
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(store: ExplorerStore) {
         self.store = store
@@ -21,22 +23,32 @@ public struct CommandToolbarView: View {
 
     public var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: ExplorerTokens.spaceBase + 2) {
                 newMenu
-                Divider().frame(height: 18).padding(.horizontal, 2)
+                toolbarDivider
                 fileActionButtons
-                Divider().frame(height: 18).padding(.horizontal, 2)
+                toolbarDivider
                 sortMenu
                 viewModeMenu
-                Divider().frame(height: 18).padding(.horizontal, 2)
-                layoutToggles
-                Spacer(minLength: 8)
-                driveStatusPill
+                toolbarDivider
+                propertiesButton
                 moreMenu
+                Spacer(minLength: ExplorerTokens.spaceSM)
+                layoutToggles
+                driveStatusPill
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, ExplorerTokens.spaceMD)
+            .frame(minHeight: ExplorerTokens.toolbarHeight)
         }
+        .frame(height: ExplorerTokens.toolbarHeight)
+        .background(ExplorerTokens.background(for: colorScheme))
+    }
+
+    private var toolbarDivider: some View {
+        Divider()
+            .frame(height: 18)
+            .overlay(ExplorerTokens.divider(for: colorScheme))
+            .padding(.horizontal, 2)
     }
 
     private var newMenu: some View {
@@ -59,8 +71,13 @@ public struct CommandToolbarView: View {
                 Label("Markdown (.md)", systemImage: "text.document")
             }
         } label: {
-            Label("New", systemImage: "plus.circle.fill")
-                .font(.callout.weight(.medium))
+            HStack(spacing: 5) {
+                Image(systemName: "plus.circle")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("New")
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
         }
         .explorerBorderlessMenu()
         .fixedSize()
@@ -69,7 +86,7 @@ public struct CommandToolbarView: View {
 
     private var fileActionButtons: some View {
         HStack(spacing: 2) {
-            toolbarIconButton(
+            commandButton(
                 title: "Cut",
                 systemImage: "scissors",
                 help: "Cut (⌘X) — ghosts items until Paste",
@@ -78,7 +95,7 @@ public struct CommandToolbarView: View {
                 store.cutSelected()
             }
 
-            toolbarIconButton(
+            commandButton(
                 title: "Copy",
                 systemImage: "doc.on.doc",
                 help: "Copy (⌘C)",
@@ -87,7 +104,7 @@ public struct CommandToolbarView: View {
                 store.copySelected()
             }
 
-            toolbarIconButton(
+            commandButton(
                 title: "Paste",
                 systemImage: "doc.on.clipboard",
                 help: store.clipboardIsCut ? "Move \(store.clipboardURLs.count) item(s) here (⌘V)" : "Paste (⌘V)",
@@ -97,7 +114,7 @@ public struct CommandToolbarView: View {
                 store.pasteIntoCurrentFolder()
             }
 
-            toolbarIconButton(
+            commandButton(
                 title: "Rename",
                 systemImage: "pencil",
                 help: store.keybindingPreset == .macNative ? "Rename (Return)" : "Rename (F2)",
@@ -106,8 +123,17 @@ public struct CommandToolbarView: View {
                 store.requestRenameSelected()
             }
 
-            toolbarIconButton(
-                title: "Trash",
+            commandButton(
+                title: "Share",
+                systemImage: "square.and.arrow.up",
+                help: "Share selected items",
+                disabled: !hasSelection
+            ) {
+                store.shareSelected()
+            }
+
+            commandButton(
+                title: "Delete",
                 systemImage: "trash",
                 help: store.keybindingPreset == .macNative ? "Move to Trash (⌘⌫)" : "Delete (Delete)",
                 disabled: !hasSelection
@@ -147,7 +173,7 @@ public struct CommandToolbarView: View {
             Toggle("Folders First", isOn: $store.foldersFirst)
         } label: {
             Label("Sort", systemImage: "arrow.up.arrow.down")
-                .font(.callout)
+                .font(.system(size: 13))
         }
         .explorerBorderlessMenu()
         .fixedSize()
@@ -169,14 +195,32 @@ public struct CommandToolbarView: View {
                 }
             }
             Divider()
+            Toggle("Compact Row Density", isOn: $store.isCompactRowDensity)
             Toggle("Show Hidden Files", isOn: $store.showHiddenFiles)
+            Divider()
+            Toggle("Preview Pane", isOn: $store.showPreviewPane)
+            Toggle("Dual Pane", isOn: Binding(
+                get: { store.isDualPaneEnabled },
+                set: { _ in store.toggleDualPane() }
+            ))
         } label: {
-            Label(label(for: store.viewMode), systemImage: icon(for: store.viewMode))
-                .font(.callout)
+            Label("View", systemImage: icon(for: store.viewMode))
+                .font(.system(size: 13))
         }
         .explorerBorderlessMenu()
         .fixedSize()
-        .accessibilityLabel("View layout")
+        .accessibilityLabel("View layout: \(label(for: store.viewMode))")
+    }
+
+    private var propertiesButton: some View {
+        commandButton(
+            title: "Properties",
+            systemImage: "info.circle",
+            help: "Properties / Get Info (⌘I)",
+            disabled: false
+        ) {
+            store.showProperties = true
+        }
     }
 
     private var layoutToggles: some View {
@@ -185,13 +229,13 @@ public struct CommandToolbarView: View {
                 store.toggleDualPane()
             } label: {
                 Image(systemName: "rectangle.split.2x1")
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
+                    .font(.system(size: 12))
+                    .frame(width: 28, height: 28)
                     .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(store.isDualPaneEnabled ? Color.accentColor.opacity(0.18) : Color.clear)
+                        RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                            .fill(store.isDualPaneEnabled ? store.accentColor.opacity(0.16) : Color.clear)
                     )
-                    .foregroundStyle(store.isDualPaneEnabled ? Color.accentColor : .secondary)
+                    .foregroundStyle(store.isDualPaneEnabled ? store.accentColor : ExplorerTokens.textSecondary(for: colorScheme))
             }
             .buttonStyle(.plain)
             .help("Toggle Dual Pane (⌘⇧D)")
@@ -201,13 +245,13 @@ public struct CommandToolbarView: View {
                 store.showPreviewPane.toggle()
             } label: {
                 Image(systemName: "sidebar.right")
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
+                    .font(.system(size: 12))
+                    .frame(width: 28, height: 28)
                     .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(store.showPreviewPane ? Color.accentColor.opacity(0.18) : Color.clear)
+                        RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                            .fill(store.showPreviewPane ? store.accentColor.opacity(0.16) : Color.clear)
                     )
-                    .foregroundStyle(store.showPreviewPane ? Color.accentColor : .secondary)
+                    .foregroundStyle(store.showPreviewPane ? store.accentColor : ExplorerTokens.textSecondary(for: colorScheme))
             }
             .buttonStyle(.plain)
             .help("Toggle Preview Pane (⌥⌘P)")
@@ -217,7 +261,7 @@ public struct CommandToolbarView: View {
 
     @ViewBuilder
     private var driveStatusPill: some View {
-        if let volume = store.activeVolume {
+        if let volume = store.activeVolume, !store.currentPane.isHome {
             Button {
                 store.openDriveDoctor(for: volume)
             } label: {
@@ -225,10 +269,10 @@ public struct CommandToolbarView: View {
                     Image(systemName: volume.needsAttention ? "exclamationmark.triangle.fill" : "externaldrive.badge.checkmark")
                         .font(.caption2)
                     Text(ExplorerFormatting.volumeBadgeLabel(for: volume))
-                        .font(.caption2.weight(.semibold))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
                 }
                 .padding(.horizontal, 8)
-                .padding(.vertical, 3)
+                .padding(.vertical, 4)
                 .background(badgeBackground(for: ExplorerFormatting.badgeTone(for: volume)))
                 .foregroundStyle(badgeForeground(for: ExplorerFormatting.badgeTone(for: volume)))
                 .clipShape(Capsule())
@@ -253,9 +297,21 @@ public struct CommandToolbarView: View {
             }
             .disabled(store.selectedItems.isEmpty)
             Button {
-                store.showProperties = true
+                store.compressSelectedToZip()
             } label: {
-                Label("Properties / Get Info", systemImage: "info.circle")
+                Label("Compress to ZIP", systemImage: "archivebox")
+            }
+            .disabled(store.selectedItems.isEmpty)
+            Divider()
+            Button {
+                store.showDuplicateFinder = true
+            } label: {
+                Label("Find Duplicates…", systemImage: "square.on.square.dashed")
+            }
+            Button {
+                store.showStorageUsage = true
+            } label: {
+                Label("Storage Usage…", systemImage: "chart.pie")
             }
             Divider()
             Button {
@@ -287,16 +343,20 @@ public struct CommandToolbarView: View {
                 Label("Settings…", systemImage: "gearshape")
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.callout)
-                .padding(.horizontal, 4)
+            HStack(spacing: 4) {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("More")
+                    .font(.system(size: 13))
+            }
+            .padding(.horizontal, 4)
         }
         .explorerBorderlessMenu()
         .fixedSize()
         .accessibilityLabel("More actions")
     }
 
-    private func toolbarIconButton(
+    private func commandButton(
         title: String,
         systemImage: String,
         help: String,
@@ -305,14 +365,23 @@ public struct CommandToolbarView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.callout)
-                .frame(width: 26, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(accent ? Color.accentColor.opacity(0.16) : Color.clear)
-                )
-                .foregroundStyle(disabled ? AnyShapeStyle(.quaternary) : (accent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary)))
+            HStack(spacing: 5) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12, weight: .medium))
+                Text(title)
+                    .font(.system(size: 13))
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                    .fill(accent ? store.accentColor.opacity(0.14) : Color.clear)
+            )
+            .foregroundStyle(
+                disabled
+                    ? AnyShapeStyle(ExplorerTokens.textSecondary(for: colorScheme).opacity(0.45))
+                    : (accent ? AnyShapeStyle(store.accentColor) : AnyShapeStyle(ExplorerTokens.textPrimary(for: colorScheme)))
+            )
         }
         .buttonStyle(.plain)
         .disabled(disabled)
@@ -352,18 +421,18 @@ public struct CommandToolbarView: View {
     private func badgeBackground(for tone: FilesystemBadgeTone) -> Color {
         switch tone {
         case .neutral: return Color.secondary.opacity(0.14)
-        case .positive: return Color.green.opacity(0.18)
-        case .warning: return Color.orange.opacity(0.20)
-        case .critical: return Color.red.opacity(0.18)
+        case .positive: return ExplorerTokens.success.opacity(0.18)
+        case .warning: return ExplorerTokens.warning.opacity(0.20)
+        case .critical: return ExplorerTokens.danger.opacity(0.18)
         }
     }
 
     private func badgeForeground(for tone: FilesystemBadgeTone) -> Color {
         switch tone {
-        case .neutral: return .secondary
-        case .positive: return .green
-        case .warning: return .orange
-        case .critical: return .red
+        case .neutral: return ExplorerTokens.textSecondary(for: colorScheme)
+        case .positive: return ExplorerTokens.success
+        case .warning: return ExplorerTokens.warning
+        case .critical: return ExplorerTokens.danger
         }
     }
 }

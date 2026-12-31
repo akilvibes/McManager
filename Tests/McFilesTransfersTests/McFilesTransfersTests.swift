@@ -251,6 +251,146 @@ struct McFilesTransfersTests {
         #expect(!FileManager().fileExists(atPath: createdFile.path))
     }
 
+    @Test("DuplicateFinderService detects exact duplicates sorted by wastedBytes")
+    func duplicateFinderExactAndWastedBytes() async throws {
+        let tempDir = try makeTempDirectory()
+        defer { try? FileManager().removeItem(at: tempDir) }
+
+        let subDir = tempDir.appendingPathComponent("nested")
+        try FileManager().createDirectory(at: subDir, withIntermediateDirectories: true)
+
+        // Three copies of 500 bytes -> wastedBytes = 1,000.
+        let largePayload = Data(repeating: 0x42, count: 500)
+        let copyA = tempDir.appendingPathComponent("a.bin")
+        let copyB = subDir.appendingPathComponent("b.bin")
+        let copyC = subDir.appendingPathComponent("c.bin")
+        try largePayload.write(to: copyA)
+        try largePayload.write(to: copyB)
+        try largePayload.write(to: copyC)
+
+        // Two copies of 200 bytes -> wastedBytes = 200.
+        let smallPayload = Data(repeating: 0x7E, count: 200)
+        let small1 = tempDir.appendingPathComponent("s1.bin")
+        let small2 = subDir.appendingPathComponent("s2.bin")
+        try smallPayload.write(to: small1)
+        try smallPayload.write(to: small2)
+
+        // Unique file of 750 bytes -> ignored.
+        try Data(repeating: 0x11, count: 750).write(to: tempDir.appendingPathComponent("unique.bin"))
+
+        let service = DuplicateFinderService()
+        let groups = try await service.findDuplicates(in: [tempDir])
+
+        #expect(groups.count == 2)
+        #expect(groups[0].fileSizeBytes == 500)
+        #expect(groups[0].files.count == 3)
+        #expect(groups[0].wastedBytes == 1_000)
+        #expect(groups[0].files == [copyA, copyB, copyC].sorted { $0.path < $1.path })
+
+        #expect(groups[1].fileSizeBytes == 200)
+        #expect(groups[1].files.count == 2)
+        #expect(groups[1].wastedBytes == 200)
+        #expect(groups[1].files == [small1, small2].sorted { $0.path < $1.path })
+    }
+
+    @Test("DuplicateFinderService rejects same-size differences in Stage 2 and middle differences in Stage 3")
+    func duplicateFinderStage2AndStage3Rejections() async throws {
+        let tempDir = try makeTempDirectory()
+        defer { try? FileManager().removeItem(at: tempDir) }
+
+        // Stage 2 rejection: same size (1,500 bytes), different content.
+        let stage2A = tempDir.appendingPathComponent("s2_a.dat")
+        let stage2B = tempDir.appendingPathComponent("s2_b.dat")
+        try Data(repeating: 0xAA, count: 1_500).write(to: stage2A)
+        try Data(repeating: 0xBB, count: 1_500).write(to: stage2B)
+
+        // Stage 3 rejection: files > 2 * partialHashSampleBytes (4,096 > 2 * 1,024)
+        // with identical 1,024-byte head and tail, differing only in the middle.
+        let head = Data(repeating: 0x12, count: 1_024)
+        let tail = Data(repeating: 0x34, count: 1_024)
+        var middleA = head
+        middleA.append(Data(repeating: 0x55, count: 2_048))
+        middleA.append(tail)
+
+        var middleB = head
+        middleB.append(Data(repeating: 0x66, count: 2_048))
+        middleB.append(tail)
+
+        let stage3A = tempDir.appendingPathComponent("s3_a.dat")
+        let stage3B = tempDir.appendingPathComponent("s3_b.dat")
+        try middleA.write(to: stage3A)
+        try middleB.write(to: stage3B)
+
+        // True large duplicate (> 2 * 1,024) must still confirm in Stage 3.
+        let stage3Copy = tempDir.appendingPathComponent("s3_a_copy.dat")
+        try middleA.write(to: stage3Copy)
+
+        let options = DuplicateScanOptions(
+            partialHashSampleBytes: 1_024,
+            algorithm: .crc32
+        )
+        let service = DuplicateFinderService()
+        let groups = try await service.findDuplicates(in: [tempDir], options: options)
+
+        #expect(groups.count == 1)
+        #expect(groups[0].fileSizeBytes == 4_096)
+        #expect(groups[0].wastedBytes == 4_096)
+        #expect(groups[0].files == [stage3A, stage3Copy].sorted { $0.path < $1.path })
+    }
+
+    @Test("DuplicateFinderService handles metadata skip, zero-byte files, and symlink loops")
+    func duplicateFinderMetadataEmptyAndSymlinks() async throws {
+        let tempDir = try makeTempDirectory()
+        defer { try? FileManager().removeItem(at: tempDir) }
+
+        let dirA = tempDir.appendingPathComponent("dirA")
+        let dirB = tempDir.appendingPathComponent("dirB")
+        try FileManager().createDirectory(at: dirA, withIntermediateDirectories: true)
+        try FileManager().createDirectory(at: dirB, withIntermediateDirectories: true)
+
+        // Identical macOS metadata files.
+        let metaPayload = Data("ds-store-data".utf8)
+        try metaPayload.write(to: dirA.appendingPathComponent(".DS_Store"))
+        try metaPayload.write(to: dirB.appendingPathComponent(".DS_Store"))
+        try metaPayload.write(to: dirA.appendingPathComponent("._photo.jpg"))
+        try metaPayload.write(to: dirB.appendingPathComponent("._photo.jpg"))
+
+        // Identical zero-byte files.
+        try Data().write(to: dirA.appendingPathComponent("empty1.txt"))
+        try Data().write(to: dirB.appendingPathComponent("empty2.txt"))
+
+        // Symlink loop pointing back to tempDir and symlink to a file.
+        try FileManager().createSymbolicLink(
+            at: dirA.appendingPathComponent("loop"),
+            withDestinationURL: tempDir
+        )
+
+        let service = DuplicateFinderService()
+
+        // Default options skip metadata and zero-byte files.
+        let defaultGroups = try await service.findDuplicates(in: [tempDir])
+        #expect(defaultGroups.isEmpty)
+
+        // Enabling includeEmptyFiles groups empty files with wastedBytes == 0.
+        let withEmpty = try await service.findDuplicates(
+            in: [tempDir],
+            options: DuplicateScanOptions(includeEmptyFiles: true, skipMacMetadata: true)
+        )
+        #expect(withEmpty.count == 1)
+        #expect(withEmpty[0].fileSizeBytes == 0)
+        #expect(withEmpty[0].wastedBytes == 0)
+        #expect(withEmpty[0].files.count == 2)
+
+        // Disabling skipMacMetadata includes .DS_Store and ._ sidecars.
+        let withMetadata = try await service.findDuplicates(
+            in: [tempDir],
+            options: DuplicateScanOptions(includeEmptyFiles: false, skipMacMetadata: false)
+        )
+        #expect(withMetadata.count == 1)
+        #expect(withMetadata[0].files.count == 4)
+        #expect(withMetadata[0].wastedBytes == Int64(metaPayload.count) * 3)
+    }
+
     private func makeTempDirectory() throws -> URL {
         let url = FileManager().temporaryDirectory
             .appendingPathComponent("McFilesTransferTests-\(UUID().uuidString)")

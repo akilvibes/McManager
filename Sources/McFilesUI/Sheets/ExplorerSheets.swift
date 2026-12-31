@@ -388,6 +388,9 @@ public struct CommandPaletteSheet: View {
 
     private var actions: [PaletteAction] {
         [
+            PaletteAction(id: "go-home", title: "Go to Home Dashboard", shortcut: "⌘⇧H", systemImage: "house") {
+                store.navigateHome()
+            },
             PaletteAction(id: "new-folder", title: "New Folder", shortcut: "⌘⇧N", systemImage: "folder.badge.plus") {
                 store.showNewFolderDialog = true
             },
@@ -414,6 +417,12 @@ public struct CommandPaletteSheet: View {
             },
             PaletteAction(id: "doctor", title: "Open Drive Doctor", shortcut: "", systemImage: "stethoscope") {
                 store.openDriveDoctor()
+            },
+            PaletteAction(id: "duplicates", title: "Find Duplicate Files…", shortcut: "", systemImage: "square.on.square.dashed") {
+                store.showDuplicateFinder = true
+            },
+            PaletteAction(id: "storage-usage", title: "Storage Usage Breakdown…", shortcut: "", systemImage: "chart.pie") {
+                store.showStorageUsage = true
             },
             PaletteAction(id: "batch-rename", title: "Batch Rename Selected…", shortcut: "", systemImage: "text.badge.plus") {
                 store.showBatchRename = true
@@ -971,7 +980,545 @@ public struct RemoteConnectSheet: View {
     }
 }
 
-// MARK: - 9. Settings Sheet
+// MARK: - 9. Duplicate Finder Sheet (Wired to `McFilesTransfers.DuplicateFinderService`)
+public struct DuplicateFinderSheet: View {
+    @Bindable var store: ExplorerStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var isScanning = false
+    @State private var scanPhaseLabel = "Ready to scan"
+    @State private var filesScanned = 0
+    @State private var groups: [DuplicateGroup] = []
+    @State private var selectedForRemoval: Set<URL> = []
+    @State private var scanError: String?
+    @State private var scanTask: Task<Void, Never>?
+
+    public init(store: ExplorerStore) {
+        self.store = store
+    }
+
+    private var rootURL: URL {
+        store.currentPane.isHome ? ExplorerFormatting.defaultHomeURL() : store.currentURL
+    }
+
+    private var totalWastedBytes: Int64 {
+        groups.reduce(0) { $0 + $1.wastedBytes }
+    }
+
+    private var selectedRemovalBytes: Int64 {
+        var bytes: Int64 = 0
+        for group in groups {
+            for url in group.files where selectedForRemoval.contains(url) {
+                bytes += group.fileSizeBytes
+            }
+        }
+        return bytes
+    }
+
+    public var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                // Header summary strip
+                HStack(spacing: ExplorerTokens.spaceMD) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Scanning: \(PaneState.displayTitle(for: rootURL))")
+                            .font(.callout.weight(.semibold))
+                        Text(scanPhaseLabel + (filesScanned > 0 ? " · \(filesScanned) files checked" : ""))
+                            .font(.caption)
+                            .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                    }
+                    Spacer()
+                    if !groups.isEmpty {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(ExplorerFormatting.byteCount(totalWastedBytes))
+                                .font(.callout.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(ExplorerTokens.warning)
+                            Text("Reclaimable")
+                                .font(.caption2)
+                                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                        }
+                    }
+                    Button(isScanning ? "Stop" : "Rescan") {
+                        if isScanning {
+                            scanTask?.cancel()
+                            isScanning = false
+                            scanPhaseLabel = "Scan cancelled"
+                        } else {
+                            startScan()
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+                .padding(ExplorerTokens.spaceLG)
+                .background(ExplorerTokens.background(for: colorScheme))
+
+                Divider()
+
+                Group {
+                    if let scanError {
+                        VStack(spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.title)
+                                .foregroundStyle(ExplorerTokens.warning)
+                            Text(scanError)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if isScanning && groups.isEmpty {
+                        VStack(spacing: 12) {
+                            ProgressView()
+                            Text(scanPhaseLabel)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if groups.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 36))
+                                .foregroundStyle(ExplorerTokens.success)
+                            Text("No Duplicate Files Found")
+                                .font(.headline)
+                            Text("Every scanned file in \(PaneState.displayTitle(for: rootURL)) has unique contents.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        List(groups) { group in
+                            Section {
+                                ForEach(Array(group.files.enumerated()), id: \.element) { idx, fileURL in
+                                    let isChecked = selectedForRemoval.contains(fileURL)
+                                    HStack(spacing: 10) {
+                                        Button {
+                                            if isChecked {
+                                                selectedForRemoval.remove(fileURL)
+                                            } else {
+                                                selectedForRemoval.insert(fileURL)
+                                            }
+                                        } label: {
+                                            Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+                                                .foregroundStyle(isChecked ? ExplorerTokens.danger : .secondary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(isChecked ? "Unmark \(fileURL.lastPathComponent)" : "Mark \(fileURL.lastPathComponent) for removal")
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 6) {
+                                                Text(fileURL.lastPathComponent)
+                                                    .font(.callout.weight(.medium))
+                                                    .lineLimit(1)
+                                                if idx == 0 {
+                                                    Text("Keep")
+                                                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                                        .padding(.horizontal, 5)
+                                                        .padding(.vertical, 1)
+                                                        .background(Capsule().fill(ExplorerTokens.success.opacity(0.18)))
+                                                        .foregroundStyle(ExplorerTokens.success)
+                                                }
+                                            }
+                                            Text(fileURL.deletingLastPathComponent().path)
+                                                .font(.caption2.monospaced())
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                                .truncationMode(.head)
+                                        }
+                                        Spacer()
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                            } header: {
+                                HStack {
+                                    Text("\(group.files.count) identical copies · \(ExplorerFormatting.byteCount(group.fileSizeBytes)) each")
+                                        .font(.caption.weight(.semibold))
+                                    Spacer()
+                                    Text("Hash \(String(group.sha256Hex.prefix(10)))…")
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !groups.isEmpty {
+                    Divider()
+                    HStack {
+                        Button("Select Duplicates (Keep First)") {
+                            var selection: Set<URL> = []
+                            for group in groups where group.files.count > 1 {
+                                for dup in group.files.dropFirst() {
+                                    selection.insert(dup)
+                                }
+                            }
+                            selectedForRemoval = selection
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Spacer()
+
+                        Button("Move \(selectedForRemoval.count) to Trash (\(ExplorerFormatting.byteCount(selectedRemovalBytes)))", role: .destructive) {
+                            removeSelectedDuplicates()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(ExplorerTokens.danger)
+                        .controlSize(.small)
+                        .disabled(selectedForRemoval.isEmpty)
+                    }
+                    .padding(ExplorerTokens.spaceMD)
+                    .background(ExplorerTokens.background(for: colorScheme))
+                }
+            }
+            .navigationTitle("Find Duplicates")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .frame(minWidth: 560, minHeight: 440)
+        .onAppear {
+            startScan()
+        }
+        .onDisappear {
+            scanTask?.cancel()
+        }
+    }
+
+    private func startScan() {
+        scanTask?.cancel()
+        isScanning = true
+        scanError = nil
+        groups = []
+        selectedForRemoval = []
+        filesScanned = 0
+        scanPhaseLabel = "Enumerating files…"
+        let target = rootURL
+
+        scanTask = Task {
+            let service = DuplicateFinderService()
+            do {
+                let found = try await service.findDuplicates(in: [target]) { progress in
+                    Task { @MainActor in
+                        filesScanned = progress.filesScanned
+                        switch progress.phase {
+                        case .enumerating: scanPhaseLabel = "Enumerating files…"
+                        case .partialHashing: scanPhaseLabel = "Comparing partial hashes (\(progress.candidateGroups) groups)…"
+                        case .fullHashing: scanPhaseLabel = "Confirming full hashes…"
+                        case .completed: scanPhaseLabel = "Scan complete · \(foundLabel(progress.duplicatesFound))"
+                        }
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                groups = found
+                isScanning = false
+                scanPhaseLabel = found.isEmpty ? "No duplicates found" : "Found \(found.count) duplicate group\(found.count == 1 ? "" : "s")"
+            } catch {
+                guard !Task.isCancelled else { return }
+                scanError = error.localizedDescription
+                isScanning = false
+            }
+        }
+    }
+
+    private func foundLabel(_ count: Int) -> String {
+        count == 1 ? "1 duplicate" : "\(count) duplicates"
+    }
+
+    private func removeSelectedDuplicates() {
+        let targets = Array(selectedForRemoval)
+        Task {
+            let removed = await Task.detached(priority: .userInitiated) { () -> Int in
+                let fm = FileManager.default
+                var count = 0
+                for url in targets {
+                    do {
+                        #if os(macOS)
+                        try fm.trashItem(at: url, resultingItemURL: nil)
+                        #else
+                        try fm.removeItem(at: url)
+                        #endif
+                        count += 1
+                    } catch {
+                        continue
+                    }
+                }
+                return count
+            }.value
+            store.refreshAllVisiblePanes()
+            store.showToast("Removed \(removed) duplicate file\(removed == 1 ? "" : "s")")
+            startScan()
+        }
+    }
+}
+
+// MARK: - 10. Storage Usage Sheet (Wired to `McFilesDiagnostics.StorageUsageAnalyzer`)
+public struct StorageUsageSheet: View {
+    @Bindable var store: ExplorerStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var isAnalyzing = false
+    @State private var result: StorageAnalysisResult?
+    @State private var errorMessage: String?
+
+    public init(store: ExplorerStore) {
+        self.store = store
+    }
+
+    private var targetURL: URL {
+        store.currentPane.isHome ? ExplorerFormatting.defaultHomeURL() : store.currentURL
+    }
+
+    public var body: some View {
+        NavigationStack {
+            Group {
+                if isAnalyzing {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Analyzing storage in \(PaneState.displayTitle(for: targetURL))…")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage {
+                    VStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.title)
+                            .foregroundStyle(ExplorerTokens.warning)
+                        Text(errorMessage)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Button("Retry") { runAnalysis() }
+                            .buttonStyle(.bordered)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let result {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: ExplorerTokens.spaceXL) {
+                            // Summary Header
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(PaneState.displayTitle(for: result.rootURL))
+                                        .font(.title3.weight(.semibold))
+                                    Text("\(result.totalFiles) files analyzed")
+                                        .font(.caption)
+                                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                                }
+                                Spacer()
+                                Text(ExplorerFormatting.byteCount(result.totalBytes))
+                                    .font(.title3.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(store.accentColor)
+                            }
+
+                            // Category Stacked Bar
+                            categoryStackedBar(result)
+
+                            // Top Folders Horizontal Bar Chart
+                            if !result.topChildren.isEmpty {
+                                topFoldersSection(result)
+                            }
+
+                            // Largest Files
+                            if !result.largestFiles.isEmpty {
+                                largestFilesSection(result)
+                            }
+                        }
+                        .padding(ExplorerTokens.spaceXL)
+                    }
+                } else {
+                    Text("No data yet.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Storage Usage")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Rescan") { runAnalysis() }
+                        .disabled(isAnalyzing)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .frame(minWidth: 560, minHeight: 460)
+        .onAppear {
+            if result == nil { runAnalysis() }
+        }
+    }
+
+    private func categoryStackedBar(_ result: StorageAnalysisResult) -> some View {
+        VStack(alignment: .leading, spacing: ExplorerTokens.spaceMD) {
+            Text("By Category")
+                .font(.subheadline.weight(.semibold))
+
+            GeometryReader { proxy in
+                HStack(spacing: 2) {
+                    ForEach(result.categories) { summary in
+                        let width = max(4, proxy.size.width * CGFloat(summary.percentage / 100.0))
+                        Rectangle()
+                            .fill(Color(mcHex: summary.category.colorHex))
+                            .frame(width: width)
+                            .help("\(summary.category.displayName): \(ExplorerFormatting.byteCount(summary.sizeBytes))")
+                    }
+                }
+                .clipShape(Capsule())
+            }
+            .frame(height: 14)
+
+            let columns = [GridItem(.adaptive(minimum: 140), spacing: 8)]
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+                ForEach(result.categories) { summary in
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color(mcHex: summary.category.colorHex))
+                            .frame(width: 8, height: 8)
+                        Text(summary.category.displayName)
+                            .font(.caption.weight(.medium))
+                        Spacer()
+                        Text(ExplorerFormatting.byteCount(summary.sizeBytes))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(ExplorerTokens.spaceLG)
+        .background(
+            RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                .fill(ExplorerTokens.surface(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                .strokeBorder(ExplorerTokens.divider(for: colorScheme), lineWidth: 1)
+        )
+    }
+
+    private func topFoldersSection(_ result: StorageAnalysisResult) -> some View {
+        let maxBytes = max(result.topChildren.first?.sizeBytes ?? 1, 1)
+        return VStack(alignment: .leading, spacing: ExplorerTokens.spaceSM) {
+            Text("Top Folders & Items")
+                .font(.subheadline.weight(.semibold))
+
+            VStack(spacing: 10) {
+                ForEach(result.topChildren.prefix(8)) { node in
+                    Button {
+                        if node.isDirectory {
+                            store.navigate(to: node.url)
+                            dismiss()
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Image(systemName: node.isDirectory ? "folder.fill" : "doc.fill")
+                                    .foregroundStyle(node.isDirectory ? store.accentColor : .secondary)
+                                    .font(.caption)
+                                Text(node.name)
+                                    .font(.callout.weight(.medium))
+                                    .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(ExplorerFormatting.byteCount(node.sizeBytes))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                Text(String(format: "%.1f%%", node.percentageOfParent))
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.tertiary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                            GeometryReader { proxy in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.primary.opacity(0.07))
+                                    Capsule()
+                                        .fill(node.isDirectory ? store.accentColor : Color.secondary.opacity(0.6))
+                                        .frame(width: max(4, proxy.size.width * CGFloat(Double(node.sizeBytes) / Double(maxBytes))))
+                                }
+                            }
+                            .frame(height: 6)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(ExplorerTokens.spaceLG)
+            .background(
+                RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                    .fill(ExplorerTokens.surface(for: colorScheme))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                    .strokeBorder(ExplorerTokens.divider(for: colorScheme), lineWidth: 1)
+            )
+        }
+    }
+
+    private func largestFilesSection(_ result: StorageAnalysisResult) -> some View {
+        VStack(alignment: .leading, spacing: ExplorerTokens.spaceSM) {
+            Text("Largest Files")
+                .font(.subheadline.weight(.semibold))
+
+            VStack(spacing: 0) {
+                ForEach(Array(result.largestFiles.prefix(10).enumerated()), id: \.element.id) { idx, node in
+                    HStack(spacing: 10) {
+                        Image(systemName: StorageCategory.category(for: node.url).sfSymbol)
+                            .foregroundStyle(Color(mcHex: StorageCategory.category(for: node.url).colorHex))
+                            .frame(width: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(node.name)
+                                .font(.callout)
+                                .lineLimit(1)
+                            Text(node.url.deletingLastPathComponent().path)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.head)
+                        }
+                        Spacer()
+                        Text(ExplorerFormatting.byteCount(node.sizeBytes))
+                            .font(.caption.monospacedDigit().weight(.medium))
+                    }
+                    .padding(.horizontal, ExplorerTokens.spaceLG)
+                    .padding(.vertical, 8)
+                    if idx < min(result.largestFiles.count, 10) - 1 {
+                        Divider().padding(.leading, 44)
+                    }
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                    .fill(ExplorerTokens.surface(for: colorScheme))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: ExplorerTokens.cardRadius, style: .continuous)
+                    .strokeBorder(ExplorerTokens.divider(for: colorScheme), lineWidth: 1)
+            )
+        }
+    }
+
+    private func runAnalysis() {
+        isAnalyzing = true
+        errorMessage = nil
+        let target = targetURL
+        Task {
+            let analyzer = StorageUsageAnalyzer()
+            do {
+                let analysis = try await analyzer.analyze(url: target, maxDepth: 3, maxChildrenPerNode: 12, maxLargestFiles: 15)
+                result = analysis
+                isAnalyzing = false
+            } catch {
+                errorMessage = error.localizedDescription
+                isAnalyzing = false
+            }
+        }
+    }
+}
+
+// MARK: - 11. Settings Sheet (Upgraded FileFlow Theme, Appearance, Landing Screen, Shortcuts & Hygiene)
 public struct SettingsSheet: View {
     @Bindable var store: ExplorerStore
     @Environment(\.dismiss) private var dismiss
@@ -983,6 +1530,73 @@ public struct SettingsSheet: View {
     public var body: some View {
         NavigationStack {
             Form {
+                Section("Appearance & Theme") {
+                    Picker("Appearance", selection: $store.appearanceMode) {
+                        ForEach(AppearanceMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Theme Accent")
+                            .font(.callout)
+                        HStack(spacing: 12) {
+                            ForEach(AccentThemeSwatch.all) { swatch in
+                                let isSelected = store.accentThemeHex.uppercased() == swatch.hex
+                                Button {
+                                    store.accentThemeHex = swatch.hex
+                                } label: {
+                                    VStack(spacing: 4) {
+                                        ZStack {
+                                            Circle()
+                                                .fill(swatch.color)
+                                                .frame(width: 26, height: 26)
+                                            if isSelected {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 11, weight: .bold))
+                                                    .foregroundStyle(.white)
+                                            }
+                                        }
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(isSelected ? Color.primary : Color.clear, lineWidth: 2)
+                                                .padding(-3)
+                                        )
+                                        Text(swatch.name)
+                                            .font(.caption2)
+                                            .foregroundStyle(isSelected ? .primary : .secondary)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(swatch.name) accent color")
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section("Startup & Layout") {
+                    Picker("Landing Screen", selection: $store.landingScreenMode) {
+                        ForEach(LandingScreenMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode)
+                        }
+                    }
+                    .explorerChoicePickerStyle()
+
+                    Picker("Default Folder View", selection: $store.viewMode) {
+                        Text("Details (Default)").tag(FileViewMode.details)
+                        Text("Grid").tag(FileViewMode.grid)
+                        Text("List").tag(FileViewMode.list)
+                        Text("Compact").tag(FileViewMode.compact)
+                    }
+
+                    Toggle("Compact Row Density (32pt rows)", isOn: $store.isCompactRowDensity)
+                    Toggle("Always Keep Folders First", isOn: $store.foldersFirst)
+                    Toggle("Show Hidden Files (⌘⇧.)", isOn: $store.showHiddenFiles)
+                }
+
                 Section("Keyboard Shortcuts") {
                     Picker("Preset", selection: $store.keybindingPreset) {
                         Text("Native macOS (Default — Return rename, ⌘O open, ⌘X/V cut)").tag(KeybindingPreset.macNative)
@@ -991,22 +1605,11 @@ public struct SettingsSheet: View {
                     .explorerChoicePickerStyle()
                 }
 
-                Section("Cross-Platform Drive Hygiene") {
+                Section("Cross-Platform Metadata Hygiene") {
                     Toggle("Skip macOS metadata clutter (._*, .DS_Store) on NTFS/exFAT/FAT32", isOn: $store.skipMacMetadataOnWindowsDrives)
                     Text("Keeps Windows, Android, TV, and camera drives spotless when copying from Mac.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-
-                Section("Browsing Defaults") {
-                    Toggle("Show Hidden Files (⌘⇧.)", isOn: $store.showHiddenFiles)
-                    Toggle("Always Keep Folders First", isOn: $store.foldersFirst)
-                    Picker("Default View", selection: $store.viewMode) {
-                        Text("Details").tag(FileViewMode.details)
-                        Text("Grid").tag(FileViewMode.grid)
-                        Text("List").tag(FileViewMode.list)
-                        Text("Compact").tag(FileViewMode.compact)
-                    }
                 }
             }
             .formStyle(.grouped)
@@ -1017,7 +1620,7 @@ public struct SettingsSheet: View {
                 }
             }
         }
-        .frame(minWidth: 480, minHeight: 380)
+        .frame(minWidth: 520, minHeight: 500)
     }
 }
 

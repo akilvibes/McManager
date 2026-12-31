@@ -6,6 +6,7 @@ import McFilesDiagnostics
 import McFilesRemote
 import McFilesTransfers
 import Observation
+import SwiftUI
 import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
@@ -68,6 +69,7 @@ public struct PaneState: Identifiable, Sendable, Equatable {
     public let id: UUID
     public var title: String
     public var currentURL: URL
+    public var isHome: Bool
     public var backStack: [URL]
     public var forwardStack: [URL]
     public var items: [FileItem]
@@ -88,12 +90,14 @@ public struct PaneState: Identifiable, Sendable, Equatable {
         id: UUID = UUID(),
         url: URL,
         title: String? = nil,
-        sortDescriptor: FileSortDescriptor = FileSortDescriptor()
+        sortDescriptor: FileSortDescriptor = FileSortDescriptor(),
+        isHome: Bool = false
     ) {
         let standardized = url.standardizedFileURL
         self.id = id
         self.currentURL = standardized
-        self.title = title ?? Self.displayTitle(for: standardized)
+        self.isHome = isHome
+        self.title = title ?? (isHome ? "Home" : Self.displayTitle(for: standardized))
         self.backStack = []
         self.forwardStack = []
         self.items = []
@@ -134,6 +138,31 @@ public enum ExplorerFormatting {
             return "Yesterday, " + date.formatted(date: .omitted, time: .shortened)
         }
         return date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    public static func relativeDate(_ date: Date?) -> String {
+        guard let date else { return "—" }
+        let interval = Date().timeIntervalSince(date)
+        let calendar = Calendar.current
+        if interval >= 0 && interval < 60 {
+            return "Just now"
+        }
+        if interval >= 60 && interval < 3_600 {
+            let mins = Int(interval / 60)
+            return "\(mins)m ago"
+        }
+        if interval >= 3_600 && interval < 86_400 && calendar.isDateInToday(date) {
+            let hrs = Int(interval / 3_600)
+            return "\(hrs)h ago"
+        }
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday"
+        }
+        if interval >= 0 && interval < 7 * 86_400 {
+            let days = max(2, Int(interval / 86_400))
+            return "\(days) days ago"
+        }
+        return date.formatted(date: .abbreviated, time: .omitted)
     }
 
     public static func speed(_ bytesPerSecond: Double) -> String {
@@ -245,13 +274,53 @@ public enum ExplorerFormatting {
         return [
             home.appendingPathComponent("Desktop"),
             home.appendingPathComponent("Downloads"),
-            home.appendingPathComponent("Documents")
+            home.appendingPathComponent("Documents"),
+            home.appendingPathComponent("Pictures")
         ]
         #else
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory())
         return [docs]
         #endif
+    }
+
+    /// Standard 4 colorful Quick Access tile folders displayed on the Home Dashboard.
+    public static func homeDashboardFolders() -> [(title: String, url: URL, hex: String, symbol: String)] {
+        #if os(macOS)
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return [
+            ("Documents", home.appendingPathComponent("Documents").standardizedFileURL, ExplorerTokens.tileDocumentsHex, "doc.text.fill"),
+            ("Pictures", home.appendingPathComponent("Pictures").standardizedFileURL, ExplorerTokens.tilePicturesHex, "photo.fill"),
+            ("Downloads", home.appendingPathComponent("Downloads").standardizedFileURL, ExplorerTokens.tileDownloadsHex, "arrow.down"),
+            ("Music", home.appendingPathComponent("Music").standardizedFileURL, ExplorerTokens.tileMusicHex, "music.note")
+        ]
+        #else
+        let docs = defaultHomeURL().standardizedFileURL
+        return [
+            ("Documents", docs, ExplorerTokens.tileDocumentsHex, "doc.text.fill"),
+            ("Pictures", docs.appendingPathComponent("Pictures").standardizedFileURL, ExplorerTokens.tilePicturesHex, "photo.fill"),
+            ("Downloads", docs.appendingPathComponent("Downloads").standardizedFileURL, ExplorerTokens.tileDownloadsHex, "arrow.down"),
+            ("Music", docs.appendingPathComponent("Music").standardizedFileURL, ExplorerTokens.tileMusicHex, "music.note")
+        ]
+        #endif
+    }
+
+    public static func etaString(_ seconds: Double?) -> String {
+        guard let seconds, seconds.isFinite, seconds > 0 else { return "Calculating…" }
+        let rounded = Int(seconds.rounded())
+        if rounded < 5 {
+            return "A few seconds remaining"
+        }
+        if rounded < 60 {
+            return "About \(rounded) seconds remaining"
+        }
+        let mins = rounded / 60
+        let secs = rounded % 60
+        if mins < 60 {
+            return secs > 0 ? "About \(mins)m \(secs)s remaining" : "About \(mins) minute\(mins == 1 ? "" : "s") remaining"
+        }
+        let hrs = mins / 60
+        return "About \(hrs)h \(mins % 60)m remaining"
     }
 }
 
@@ -276,6 +345,11 @@ public final class ExplorerStore {
         static let foldersFirst = "io.mcfiles.foldersFirst"
         static let skipMacMetadata = "io.mcfiles.skipMacMetadata"
         static let remoteServers = "io.mcfiles.remoteServers"
+        static let appearanceMode = "io.mcfiles.appearanceMode"
+        static let accentThemeHex = "io.mcfiles.accentThemeHex"
+        static let landingScreenMode = "io.mcfiles.landingScreenMode"
+        static let lastVisitedPath = "io.mcfiles.lastVisitedPath"
+        static let compactRowDensity = "io.mcfiles.compactRowDensity"
     }
 
     // MARK: - Tabs & Panes
@@ -315,12 +389,46 @@ public final class ExplorerStore {
     public var skipMacMetadataOnWindowsDrives: Bool {
         didSet { UserDefaults.standard.set(skipMacMetadataOnWindowsDrives, forKey: DefaultsKey.skipMacMetadata) }
     }
+    public var appearanceMode: AppearanceMode {
+        didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: DefaultsKey.appearanceMode) }
+    }
+    public var accentThemeHex: String {
+        didSet { UserDefaults.standard.set(accentThemeHex, forKey: DefaultsKey.accentThemeHex) }
+    }
+    public var landingScreenMode: LandingScreenMode {
+        didSet { UserDefaults.standard.set(landingScreenMode.rawValue, forKey: DefaultsKey.landingScreenMode) }
+    }
+    public var isCompactRowDensity: Bool {
+        didSet { UserDefaults.standard.set(isCompactRowDensity, forKey: DefaultsKey.compactRowDensity) }
+    }
+
+    public var accentColor: Color {
+        Color(mcHex: accentThemeHex)
+    }
+
+    // MARK: - Home Dashboard, Search & Tags
+    public var homeTileCounts: [URL: Int] = [:]
+    public var recentFiles: [RecentFileEntry] = []
+    public var isLoadingHome: Bool = false
+
+    public var isSearchMode: Bool = false
+    public var searchQuery: String = ""
+    public var searchTypeFilter: SearchTypeFilter = .all
+    public var searchDateFilter: SearchDateFilter = .anyTime
+    public var searchSizeFilter: SearchSizeFilter = .any
+    public var searchResults: [SearchResultEntry] = []
+    public var isSearching: Bool = false
+    public var activeTagFilter: String?
+
+    public var cloudServices: [(name: String, url: URL, symbol: String)] = []
 
     // MARK: - Volumes, Diagnostics, Transfers, Remote
     public var volumes: [VolumeInfo] = []
     public var activeDiagnosticReport: DiagnosticReport?
     public var dismissedBannerVolumeIDs: Set<String> = []
     public var transferJobs: [TransferJobSnapshot] = []
+    public var transferHUDInfoByID: [UUID: TransferHUDInfo] = [:]
+    public var isTransferHUDDismissed: Bool = false
     public var companionHosts: [CompanionHostInfo] = []
     public var remoteServers: [RemoteServerEntry] = []
     public var bookmarks: [URL] = []
@@ -335,6 +443,8 @@ public final class ExplorerStore {
     public var showCompanionPairing: Bool = false
     public var showSettings: Bool = false
     public var showRemoteConnect: Bool = false
+    public var showDuplicateFinder: Bool = false
+    public var showStorageUsage: Bool = false
     public var showPermanentDeleteConfirmation: Bool = false
     public var showNewFolderDialog: Bool = false
     public var showNewFileDialog: Bool = false
@@ -358,6 +468,8 @@ public final class ExplorerStore {
 
     // MARK: - Internal Task Tracking
     private var loadTasks: [UUID: Task<Void, Never>] = [:]
+    private var homeLoadTask: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
     private var transferPausedIDs: Set<UUID> = []
     private var transferCancelledIDs: Set<UUID> = []
     private var toastTask: Task<Void, Never>?
@@ -371,11 +483,34 @@ public final class ExplorerStore {
         let resolvedSkipMeta = defaults.object(forKey: DefaultsKey.skipMacMetadata) as? Bool ?? true
         let resolvedViewMode = FileViewMode(rawValue: defaults.string(forKey: DefaultsKey.viewMode) ?? "") ?? .details
         let resolvedPreset = KeybindingPreset(rawValue: defaults.string(forKey: DefaultsKey.keybindingPreset) ?? "") ?? .macNative
+        let resolvedAppearance = AppearanceMode(rawValue: defaults.string(forKey: DefaultsKey.appearanceMode) ?? "") ?? .system
+        let resolvedAccentHex = defaults.string(forKey: DefaultsKey.accentThemeHex) ?? ExplorerTokens.accentLightHex
+        let resolvedLanding = LandingScreenMode(rawValue: defaults.string(forKey: DefaultsKey.landingScreenMode) ?? "") ?? .home
+        let resolvedCompact = defaults.object(forKey: DefaultsKey.compactRowDensity) as? Bool ?? true
 
-        let home = (initialURL ?? ExplorerFormatting.defaultHomeURL()).standardizedFileURL
+        let defaultHome = ExplorerFormatting.defaultHomeURL().standardizedFileURL
+        let lastVisitedURL: URL? = defaults.string(forKey: DefaultsKey.lastVisitedPath).flatMap { path in
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            var isDir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue ? url : nil
+        }
+
+        let startURL: URL
+        let openHomeOnLaunch: Bool
+        if let explicit = initialURL {
+            startURL = explicit.standardizedFileURL
+            openHomeOnLaunch = false
+        } else if resolvedLanding == .lastFolder, let lastVisitedURL {
+            startURL = lastVisitedURL
+            openHomeOnLaunch = false
+        } else {
+            startURL = defaultHome
+            openHomeOnLaunch = resolvedLanding == .home
+        }
+
         let sort = FileSortDescriptor(field: .name, direction: .ascending, foldersFirst: resolvedFoldersFirst)
-        let firstTab = PaneState(url: home, sortDescriptor: sort)
-        let secondTab = PaneState(url: home, sortDescriptor: sort)
+        let firstTab = PaneState(url: startURL, sortDescriptor: sort, isHome: openHomeOnLaunch)
+        let secondTab = PaneState(url: startURL, sortDescriptor: sort, isHome: false)
 
         self.showHiddenFiles = resolvedHidden
         self.showPreviewPane = resolvedPreview
@@ -383,17 +518,25 @@ public final class ExplorerStore {
         self.keybindingPreset = resolvedPreset
         self.foldersFirst = resolvedFoldersFirst
         self.skipMacMetadataOnWindowsDrives = resolvedSkipMeta
+        self.appearanceMode = resolvedAppearance
+        self.accentThemeHex = resolvedAccentHex
+        self.landingScreenMode = resolvedLanding
+        self.isCompactRowDensity = resolvedCompact
 
         self.tabs = [firstTab]
         self.activeTabIndex = 0
         self.secondaryPane = secondTab
         self.bookmarks = Self.loadBookmarks()
         self.remoteServers = Self.loadRemoteServers()
+        self.cloudServices = Self.discoverCloudServices()
 
         if seedDefaultVolumes {
             self.volumes = Self.discoverInitialVolumes()
         }
-        loadDirectory(for: .primary)
+        loadHomeDashboard()
+        if !openHomeOnLaunch {
+            loadDirectory(for: .primary)
+        }
     }
 
     // MARK: - Computed Helpers
@@ -466,15 +609,28 @@ public final class ExplorerStore {
         clipboardIsCut && clipboardURLs.contains(url.standardizedFileURL)
     }
 
+    public var filteredSearchResults: [SearchResultEntry] {
+        searchResults.filter { entry in
+            searchTypeFilter.matches(item: entry.item) &&
+            searchDateFilter.matches(date: entry.item.modifiedAt) &&
+            searchSizeFilter.matches(item: entry.item)
+        }
+    }
+
     public func filteredItems(for pane: PaneState) -> [FileItem] {
         let query = pane.filterText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let base: [FileItem]
+        var base: [FileItem]
         if query.isEmpty {
             base = pane.items
         } else {
             base = pane.items.filter {
                 $0.name.localizedCaseInsensitiveContains(query) ||
                 $0.typeDescription.localizedCaseInsensitiveContains(query)
+            }
+        }
+        if let activeTag = activeTagFilter {
+            base = base.filter { item in
+                item.tags.contains { $0.caseInsensitiveCompare(activeTag) == .orderedSame }
             }
         }
         let sorted = FileSorter.sort(base, using: pane.sortDescriptor)
@@ -522,24 +678,35 @@ public final class ExplorerStore {
 
     // MARK: - Tabs & Dual Pane
     public func newTab(at url: URL? = nil) {
-        let target = (url ?? currentURL).standardizedFileURL
+        let openHome = (url == nil && landingScreenMode == .home)
+        let target = (url ?? ExplorerFormatting.defaultHomeURL()).standardizedFileURL
         let sort = FileSortDescriptor(
             field: currentPane.sortDescriptor.field,
             direction: currentPane.sortDescriptor.direction,
             foldersFirst: foldersFirst
         )
-        let tab = PaneState(url: target, sortDescriptor: sort)
+        let tab = PaneState(url: target, sortDescriptor: sort, isHome: openHome)
         tabs.append(tab)
         activeTabIndex = tabs.count - 1
         focusedPaneSlot = .primary
-        loadDirectory(for: .primary)
+        isSearchMode = false
+        if openHome {
+            loadHomeDashboard()
+        } else {
+            loadDirectory(for: .primary)
+        }
     }
 
     public func selectTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
         activeTabIndex = index
         focusedPaneSlot = .primary
-        if tabs[index].items.isEmpty && !tabs[index].isLoading {
+        isSearchMode = false
+        if tabs[index].isHome {
+            if recentFiles.isEmpty && !isLoadingHome {
+                loadHomeDashboard()
+            }
+        } else if tabs[index].items.isEmpty && !tabs[index].isLoading {
             loadDirectory(for: .primary)
         }
     }
@@ -547,8 +714,8 @@ public final class ExplorerStore {
     public func closeTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
         if tabs.count == 1 {
-            // Keep at least one tab open; reset to home directory.
-            navigate(to: ExplorerFormatting.defaultHomeURL(), in: .primary)
+            // Keep at least one tab open; reset to Home dashboard.
+            navigateHome(in: .primary)
             return
         }
         let removed = tabs.remove(at: index)
@@ -572,14 +739,21 @@ public final class ExplorerStore {
         tabs.append(restored)
         activeTabIndex = tabs.count - 1
         focusedPaneSlot = .primary
-        loadDirectory(for: .primary)
+        isSearchMode = false
+        if restored.isHome {
+            loadHomeDashboard()
+        } else {
+            loadDirectory(for: .primary)
+        }
     }
 
     public func toggleDualPane() {
         isDualPaneEnabled.toggle()
         if isDualPaneEnabled {
+            isSearchMode = false
             if secondaryPane.items.isEmpty && !secondaryPane.isLoading {
                 secondaryPane.currentURL = currentURL
+                secondaryPane.isHome = false
                 secondaryPane.title = PaneState.displayTitle(for: currentURL)
                 loadDirectory(for: .secondary)
             }
@@ -589,20 +763,43 @@ public final class ExplorerStore {
     }
 
     // MARK: - Navigation
-    public func navigate(to url: URL, in slot: PaneSlot? = nil, recordHistory: Bool = true) {
+    public func navigateHome(in slot: PaneSlot? = nil) {
         let targetSlot = slot ?? focusedPaneSlot
-        let standardized = url.standardizedFileURL
+        isSearchMode = false
+        searchQuery = ""
+        activeTagFilter = nil
         mutatePane(slot: targetSlot) { pane in
-            if recordHistory && pane.currentURL != standardized {
+            if !pane.isHome {
                 pane.backStack.append(pane.currentURL)
                 pane.forwardStack.removeAll()
             }
+            pane.isHome = true
+            pane.title = "Home"
+            pane.selectedIDs.removeAll()
+            pane.filterText = ""
+            pane.errorMessage = nil
+        }
+        loadHomeDashboard()
+    }
+
+    public func navigate(to url: URL, in slot: PaneSlot? = nil, recordHistory: Bool = true) {
+        let targetSlot = slot ?? focusedPaneSlot
+        let standardized = url.standardizedFileURL
+        isSearchMode = false
+        activeTagFilter = nil
+        mutatePane(slot: targetSlot) { pane in
+            if recordHistory && (!pane.isHome && pane.currentURL != standardized) {
+                pane.backStack.append(pane.currentURL)
+                pane.forwardStack.removeAll()
+            }
+            pane.isHome = false
             pane.currentURL = standardized
             pane.title = PaneState.displayTitle(for: standardized)
             pane.selectedIDs.removeAll()
             pane.filterText = ""
             pane.errorMessage = nil
         }
+        UserDefaults.standard.set(standardized.path, forKey: DefaultsKey.lastVisitedPath)
         loadDirectory(for: targetSlot)
     }
 
@@ -623,10 +820,12 @@ public final class ExplorerStore {
 
     public func goBack(in slot: PaneSlot? = nil) {
         let targetSlot = slot ?? focusedPaneSlot
+        isSearchMode = false
         var destination: URL?
         mutatePane(slot: targetSlot) { pane in
             guard let prev = pane.backStack.popLast() else { return }
             pane.forwardStack.append(pane.currentURL)
+            pane.isHome = false
             pane.currentURL = prev
             pane.title = PaneState.displayTitle(for: prev)
             pane.selectedIDs.removeAll()
@@ -639,10 +838,12 @@ public final class ExplorerStore {
 
     public func goForward(in slot: PaneSlot? = nil) {
         let targetSlot = slot ?? focusedPaneSlot
+        isSearchMode = false
         var destination: URL?
         mutatePane(slot: targetSlot) { pane in
             guard let next = pane.forwardStack.popLast() else { return }
             pane.backStack.append(pane.currentURL)
+            pane.isHome = false
             pane.currentURL = next
             pane.title = PaneState.displayTitle(for: next)
             pane.selectedIDs.removeAll()
@@ -663,7 +864,13 @@ public final class ExplorerStore {
 
     public func refresh(in slot: PaneSlot? = nil) {
         let targetSlot = slot ?? focusedPaneSlot
-        loadDirectory(for: targetSlot)
+        if isSearchMode {
+            performSearch(searchQuery)
+        } else if pane(for: targetSlot).isHome {
+            loadHomeDashboard()
+        } else {
+            loadDirectory(for: targetSlot)
+        }
     }
 
     public func refreshAllVisiblePanes() {
@@ -1083,6 +1290,15 @@ public final class ExplorerStore {
             speedBytesPerSecond: 0,
             skipMacMetadata: skipMeta
         )
+        let sourceLabel = sources.first.map { PaneState.displayTitle(for: $0.deletingLastPathComponent()) } ?? "Source"
+        let destLabel = activeVolume?.name ?? PaneState.displayTitle(for: destinationDir)
+        transferHUDInfoByID[jobID] = TransferHUDInfo(
+            sourceLabel: sourceLabel,
+            destinationLabel: destLabel,
+            speedSamples: [],
+            estimatedSecondsRemaining: nil
+        )
+        isTransferHUDDismissed = false
         transferJobs.insert(initialSnapshot, at: 0)
 
         Task {
@@ -1131,8 +1347,18 @@ public final class ExplorerStore {
                     completedBytes += max(itemSize, 0)
                 }
 
-                let elapsed = max(0.05, Double(start.duration(to: .now).components.seconds) + Double(start.duration(to: .now).components.attoseconds) / 1e18)
+                let duration = start.duration(to: .now)
+                let elapsed = max(0.05, Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18)
                 let speed = Double(itemSize) / elapsed
+                var hud = transferHUDInfoByID[jobID] ?? TransferHUDInfo(sourceLabel: sourceLabel, destinationLabel: destLabel)
+                hud.speedSamples.append(speed)
+                if hud.speedSamples.count > 28 {
+                    hud.speedSamples.removeFirst(hud.speedSamples.count - 28)
+                }
+                let remaining = max(0, totalBytes - completedBytes)
+                hud.estimatedSecondsRemaining = speed > 0 ? Double(remaining) / speed : nil
+                transferHUDInfoByID[jobID] = hud
+
                 updateTransfer(
                     id: jobID,
                     state: .running,
@@ -1388,6 +1614,351 @@ public final class ExplorerStore {
             guard !Task.isCancelled else { return }
             self?.statusToastMessage = nil
         }
+    }
+
+    // MARK: - Home Dashboard & Recent Files
+    public func loadHomeDashboard() {
+        homeLoadTask?.cancel()
+        isLoadingHome = true
+        let tiles = ExplorerFormatting.homeDashboardFolders()
+        let includeHidden = showHiddenFiles
+
+        homeLoadTask = Task { [weak self] in
+            let (counts, recents) = await Task.detached(priority: .userInitiated) {
+                Self.gatherHomeDashboardData(tiles: tiles, includeHidden: includeHidden)
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.homeTileCounts = counts
+            self.recentFiles = recents
+            self.isLoadingHome = false
+        }
+    }
+
+    private nonisolated static func gatherHomeDashboardData(
+        tiles: [(title: String, url: URL, hex: String, symbol: String)],
+        includeHidden: Bool
+    ) -> ([URL: Int], [RecentFileEntry]) {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [
+            .nameKey,
+            .localizedNameKey,
+            .isDirectoryKey,
+            .isSymbolicLinkKey,
+            .isPackageKey,
+            .isAliasFileKey,
+            .isHiddenKey,
+            .isWritableKey,
+            .fileSizeKey,
+            .fileAllocatedSizeKey,
+            .creationDateKey,
+            .contentModificationDateKey,
+            .localizedTypeDescriptionKey,
+            .tagNamesKey
+        ]
+        var counts: [URL: Int] = [:]
+        var recents: [RecentFileEntry] = []
+        let options: FileManager.DirectoryEnumerationOptions = includeHidden ? [] : [.skipsHiddenFiles]
+
+        for tile in tiles {
+            let folderURL = tile.url.standardizedFileURL
+            guard let children = try? fm.contentsOfDirectory(
+                at: folderURL,
+                includingPropertiesForKeys: keys,
+                options: options
+            ) else {
+                counts[folderURL] = 0
+                continue
+            }
+            counts[folderURL] = children.count
+
+            for childURL in children.prefix(40) {
+                let values = try? childURL.resourceValues(forKeys: Set(keys))
+                let isDir = values?.isDirectory ?? false
+                if isDir { continue }
+                let isHidden = (values?.isHidden ?? false) || childURL.lastPathComponent.hasPrefix(".")
+                if !includeHidden && isHidden { continue }
+                let size = Int64(values?.fileSize ?? 0)
+                let allocated = Int64(values?.fileAllocatedSize ?? Int(min(size, Int64(Int.max))))
+                let item = FileItem(
+                    url: childURL.standardizedFileURL,
+                    name: values?.name ?? childURL.lastPathComponent,
+                    displayName: values?.localizedName ?? childURL.lastPathComponent,
+                    kind: .file,
+                    sizeBytes: max(0, size),
+                    allocatedSizeBytes: max(0, allocated),
+                    createdAt: values?.creationDate,
+                    modifiedAt: values?.contentModificationDate,
+                    typeDescription: values?.localizedTypeDescription ?? "File",
+                    isHidden: isHidden,
+                    isReadOnly: !(values?.isWritable ?? true),
+                    isWritable: values?.isWritable ?? true,
+                    tags: values?.tagNames ?? []
+                )
+                recents.append(RecentFileEntry(item: item, locationLabel: tile.title))
+            }
+        }
+
+        recents.sort { lhs, rhs in
+            (lhs.item.modifiedAt ?? .distantPast) > (rhs.item.modifiedAt ?? .distantPast)
+        }
+        return (counts, Array(recents.prefix(12)))
+    }
+
+    // MARK: - Search Results
+    public func performSearch(_ rawQuery: String) {
+        let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchQuery = rawQuery
+        guard !trimmed.isEmpty else {
+            clearSearch()
+            return
+        }
+        isSearchMode = true
+        isSearching = true
+        let rootURL = currentPane.isHome ? ExplorerFormatting.defaultHomeURL() : currentURL
+        let includeHidden = showHiddenFiles
+
+        searchTask?.cancel()
+        searchTask = Task { [weak self] in
+            let hits = await Task.detached(priority: .userInitiated) {
+                Self.runRecursiveSearch(query: trimmed, rootURL: rootURL, includeHidden: includeHidden)
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.searchResults = hits
+            self.isSearching = false
+        }
+    }
+
+    public func clearSearch() {
+        searchTask?.cancel()
+        searchQuery = ""
+        searchResults = []
+        isSearchMode = false
+        isSearching = false
+        searchTypeFilter = .all
+        searchDateFilter = .anyTime
+        searchSizeFilter = .any
+    }
+
+    private nonisolated static func runRecursiveSearch(
+        query: String,
+        rootURL: URL,
+        includeHidden: Bool
+    ) -> [SearchResultEntry] {
+        let fm = FileManager.default
+        let lowerQuery = query.lowercased()
+        let keys: [URLResourceKey] = [
+            .nameKey,
+            .localizedNameKey,
+            .isDirectoryKey,
+            .isSymbolicLinkKey,
+            .isPackageKey,
+            .isHiddenKey,
+            .isWritableKey,
+            .fileSizeKey,
+            .creationDateKey,
+            .contentModificationDateKey,
+            .localizedTypeDescriptionKey,
+            .tagNamesKey
+        ]
+        let options: FileManager.DirectoryEnumerationOptions = includeHidden ? [] : [.skipsHiddenFiles]
+        guard let enumerator = fm.enumerator(
+            at: rootURL,
+            includingPropertiesForKeys: keys,
+            options: options,
+            errorHandler: { _, _ in true }
+        ) else {
+            return []
+        }
+
+        var results: [SearchResultEntry] = []
+        var visited = 0
+        let rootPath = rootURL.standardizedFileURL.path
+
+        while let url = enumerator.nextObject() as? URL {
+            if Task.isCancelled { break }
+            visited += 1
+            if visited > 3_500 || results.count >= 250 { break }
+
+            let name = url.lastPathComponent
+            let lowerName = name.lowercased()
+            if !lowerName.contains(lowerQuery) {
+                continue
+            }
+
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let isDir = values?.isDirectory ?? false
+            let isSymlink = values?.isSymbolicLink ?? false
+            let isPackage = values?.isPackage ?? false
+            let kind: FileKind = isSymlink ? .symlink : (isPackage ? .package : (isDir ? .directory : .file))
+            let size = kind == .directory ? Int64(0) : max(0, Int64(values?.fileSize ?? 0))
+            let item = FileItem(
+                url: url.standardizedFileURL,
+                name: values?.name ?? name,
+                displayName: values?.localizedName ?? name,
+                kind: kind,
+                sizeBytes: size,
+                allocatedSizeBytes: size,
+                createdAt: values?.creationDate,
+                modifiedAt: values?.contentModificationDate,
+                typeDescription: values?.localizedTypeDescription ?? (kind == .directory ? "Folder" : "File"),
+                isHidden: (values?.isHidden ?? false) || name.hasPrefix("."),
+                isReadOnly: !(values?.isWritable ?? true),
+                isWritable: values?.isWritable ?? true,
+                tags: values?.tagNames ?? []
+            )
+
+            let parentPath = url.deletingLastPathComponent().standardizedFileURL.path
+            let relativeParent: String
+            if parentPath == rootPath {
+                relativeParent = PaneState.displayTitle(for: rootURL)
+            } else if parentPath.hasPrefix(rootPath + "/") {
+                let sub = String(parentPath.dropFirst(rootPath.count + 1))
+                relativeParent = sub.replacingOccurrences(of: "/", with: " › ")
+            } else {
+                relativeParent = url.deletingLastPathComponent().lastPathComponent
+            }
+
+            var score = 10
+            if lowerName == lowerQuery { score += 80 }
+            else if lowerName.hasPrefix(lowerQuery) { score += 45 }
+            if item.isDirectoryLike { score += 15 }
+            if let modified = item.modifiedAt, modified > Date().addingTimeInterval(-7 * 86_400) { score += 12 }
+
+            results.append(SearchResultEntry(item: item, locationBreadcrumb: relativeParent, score: score))
+        }
+
+        results.sort { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            return (lhs.item.modifiedAt ?? .distantPast) > (rhs.item.modifiedAt ?? .distantPast)
+        }
+        return results
+    }
+
+    // MARK: - Tags, Share & Compress
+    public func filterByTag(_ tagName: String?) {
+        if activeTagFilter == tagName {
+            activeTagFilter = nil
+        } else {
+            activeTagFilter = tagName
+            if currentPane.isHome {
+                navigate(to: ExplorerFormatting.defaultHomeURL())
+                activeTagFilter = tagName
+            }
+        }
+    }
+
+    public func toggleTag(_ tagName: String, on item: FileItem) {
+        var tags = item.tags
+        if let idx = tags.firstIndex(where: { $0.caseInsensitiveCompare(tagName) == .orderedSame }) {
+            tags.remove(at: idx)
+        } else {
+            tags.append(tagName)
+        }
+        let targetURL = item.url
+        let updatedTags = tags
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    var mutableURL = targetURL
+                    var resourceValues = URLResourceValues()
+                    resourceValues.tagNames = updatedTags
+                    try mutableURL.setResourceValues(resourceValues)
+                }.value
+                refreshAllVisiblePanes()
+                showToast("Updated tag \"\(tagName)\" on \(item.displayName)")
+            } catch {
+                showToast("Could not update tag: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func shareSelected() {
+        let urls = selectedItems.map(\.url)
+        guard !urls.isEmpty else { return }
+        #if os(macOS)
+        if let window = NSApp.keyWindow, let contentView = window.contentView {
+            let picker = NSSharingServicePicker(items: urls)
+            let anchor = NSRect(x: contentView.bounds.midX, y: contentView.bounds.midY, width: 1, height: 1)
+            picker.show(relativeTo: anchor, of: contentView, preferredEdge: .minY)
+        } else {
+            copyPathOfSelected()
+        }
+        #else
+        showToast("Share sheet ready for \(urls.count) item\(urls.count == 1 ? "" : "s")")
+        #endif
+    }
+
+    public func compressSelectedToZip() {
+        let targets = selectedItems.map(\.url)
+        guard let first = targets.first else { return }
+        #if os(macOS)
+        let parent = first.deletingLastPathComponent()
+        let baseName = targets.count == 1
+            ? first.deletingPathExtension().lastPathComponent
+            : "Archive"
+        let zipURL = Self.uniqueDestinationURL(in: parent, preferredName: "\(baseName).zip")
+        Task {
+            let err: String? = await Task.detached(priority: .userInitiated) {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                proc.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", first.path, zipURL.path]
+                do {
+                    try proc.run()
+                    proc.waitUntilExit()
+                    return proc.terminationStatus == 0 ? nil : "ditto exited with status \(proc.terminationStatus)"
+                } catch {
+                    return error.localizedDescription
+                }
+            }.value
+            refreshAllVisiblePanes()
+            if let err {
+                showToast("Compress failed: \(err)")
+            } else {
+                showToast("Created \"\(zipURL.lastPathComponent)\"")
+            }
+        }
+        #else
+        showToast("ZIP compression is available on macOS")
+        #endif
+    }
+
+    private static func discoverCloudServices() -> [(name: String, url: URL, symbol: String)] {
+        #if os(macOS)
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        var services: [(String, URL, String)] = []
+
+        let iCloudURL = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+        if fm.fileExists(atPath: iCloudURL.path) {
+            services.append(("iCloud Drive", iCloudURL, "icloud"))
+        }
+
+        let cloudStorage = home.appendingPathComponent("Library/CloudStorage")
+        if let providers = try? fm.contentsOfDirectory(at: cloudStorage, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for provider in providers {
+                let name = provider.lastPathComponent
+                let display: String
+                let symbol: String
+                if name.lowercased().contains("onedrive") {
+                    display = "OneDrive"
+                    symbol = "cloud"
+                } else if name.lowercased().contains("googledrive") || name.lowercased().contains("google") {
+                    display = "Google Drive"
+                    symbol = "externaldrive.badge.icloud"
+                } else if name.lowercased().contains("dropbox") {
+                    display = "Dropbox"
+                    symbol = "shippingbox"
+                } else {
+                    display = name
+                    symbol = "cloud"
+                }
+                services.append((display, provider, symbol))
+            }
+        }
+        return services
+        #else
+        return []
+        #endif
     }
 
     // MARK: - Persistence & Volume Discovery

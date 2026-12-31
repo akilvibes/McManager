@@ -4,17 +4,17 @@
 
 ---
 
-## 1. Visual Design Principles
+## 1. Visual Design Principles & Approved References
 
-1. **Calm Chrome, Clear Content:** Native sidebar translucency (`NSVisualEffectView` / SwiftUI `.sidebar` style on macOS; inset grouped list on iOS). Subtle hairline dividers; zero rainbow clutter or boxy borders.
-2. **One Obvious Address Bar (Omnibar):** Combines clickable breadcrumb chips, instant editable POSIX path (`⌘L` / `Alt+D`), and scoped search/filter in a single calm pill — modeled on the best of Windows 11 Explorer and `files-community/Files` 4.0.
-3. **Filesystem Visibility Without Fear:** Every drive shows a tiny, color-coded pill badge so users instantly understand *why* something is read-only or needs attention:
-   - `APFS` / `exFAT` / `FAT32` (neutral subtle badge)
-   - `NTFS RW` (calm green tint)
-   - `NTFS RO` (soft amber tint — clickable to enable FSKit or inspect!)
-   - `⚠ Needs Check` / `Unreadable` (amber/coral badge — opens **Drive Doctor**!)
-4. **Progressive Disclosure:** Default launch shows **single pane** (clean & simple like Explorer). Dual-pane (`⌘⇧D`), Preview Pane (`⌘P`), Command Palette (`⌘⇧P`), and advanced Inspector remain crisp toggles.
-5. **Respect Accessibility & Motion:** Full VoiceOver descriptions, keyboard-only operability, Dynamic Type on iOS, high-contrast badge colors, and Reduce Motion support.
+Anchored directly to the owner's two visual references archived in `docs/assets/`:
+- **[`ux_ref_1_home_search_grid.png`](assets/ux_ref_1_home_search_grid.png)** — **Home landing screen** (colorful Quick Access tiles w/ item counts + Recent Files), **Search Results** (`All Types` / `Last 30 Days` / `Any Size` filter pills + Best Match card), **Grid view** (rounded thumbnails w/ checkmark ring), and **Right Preview & Information panel**.
+- **[`ux_ref_2_details_transfer_preview.png`](assets/ux_ref_2_details_transfer_preview.png)** — **Chrome/Win11 tab bar** fused with macOS traffic lights, single-row **Command Toolbar** (`+ New ▾`, Cut, Copy, Paste, Rename, Share, Delete, Sort, View, Properties, More), **Breadcrumb Address Bar** below toolbar + inline search, **Pinned Sidebar** (pushpins, This Mac, Cloud Services, colored Tags), **Details view** (`Tags` pill column + **icon-strip right-click menu**), **floating green live Transfer Speed Graph card**, and **Right Preview & Properties panel**.
+
+1. **Home First, Power Immediately:** App lands on **Home** (Quick Access tiles + Recent Files) for zero clutter; every opened folder defaults to **Details** view with sortable columns and folders grouped first.
+2. **Calm Chrome, Clear Content:** Native sidebar translucency, hairline dividers, Dark/Light mode + customizable accent themes (*Azure, Midnight Slate, Emerald, Amber, Graphite*).
+3. **Filesystem Visibility Without Fear:** Color-coded pills (`APFS`, `exFAT`, `NTFS RO`, `NTFS RW`, `MTP`, `⚠`) so users instantly understand drive state.
+4. **Progressive Disclosure:** Single pane by default; Dual-Pane, Storage Usage Visualizer, Duplicate Finder, Preview Panel, and Command Palette are one click away.
+5. **Respect Accessibility & Motion:** Full VoiceOver descriptions, keyboard-only operability, Dynamic Type on iOS, WCAG 2.1 AA contrast, and Reduce Motion support.
 
 ---
 

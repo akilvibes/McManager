@@ -4,14 +4,17 @@ import McFilesCore
 import McFilesDiagnostics
 import SwiftUI
 
-/// Full adaptive root shell for McFiles:
-/// - **macOS:** Windows File Explorer layout with native Mac shortcuts, tab strip, Omnibar,
-///   single-row Command Toolbar, optional Dual-Pane & Preview Pane, and live Status Bar.
-/// - **iPadOS (regular width):** `NavigationSplitView` + full Explorer toolbar & optional Dual-Pane.
+/// Full adaptive root shell for McFiles (FileFlow design system):
+/// - **macOS & iPadOS (regular width):** Chrome/Win11 tab bar, single-row `48pt` Command Toolbar,
+///   Breadcrumb Address Bar, `232pt` Sidebar, Home Dashboard / Search Results / Details-first Explorer,
+///   toggleable Preview Pane, floating Transfer Speed HUD, and live Status Bar.
 /// - **iPhone (compact width):** `NavigationStack` + sticky thumb-friendly bottom action bar.
 public struct McFilesShellView: View {
     private let externalStore: ExplorerStore?
     @State private var fallbackStore: ExplorerStore
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -44,6 +47,8 @@ public struct McFilesShellView: View {
             }
             #endif
         }
+        .preferredColorScheme(boundStore.appearanceMode.preferredColorScheme)
+        .tint(boundStore.accentColor)
         .sheet(isPresented: binding(for: \.showDriveDoctor)) {
             DriveDoctorSheet(store: boundStore)
         }
@@ -67,6 +72,12 @@ public struct McFilesShellView: View {
         }
         .sheet(isPresented: binding(for: \.showRemoteConnect)) {
             RemoteConnectSheet(store: boundStore)
+        }
+        .sheet(isPresented: binding(for: \.showDuplicateFinder)) {
+            DuplicateFinderSheet(store: boundStore)
+        }
+        .sheet(isPresented: binding(for: \.showStorageUsage)) {
+            StorageUsageSheet(store: boundStore)
         }
         .sheet(isPresented: binding(for: \.showSettings)) {
             SettingsSheet(store: boundStore)
@@ -109,51 +120,76 @@ public struct McFilesShellView: View {
     private func regularExplorerShell(store: ExplorerStore) -> some View {
         NavigationSplitView {
             SidebarView(store: store)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
+                .navigationSplitViewColumnWidth(
+                    min: ExplorerTokens.sidebarMinWidth,
+                    ideal: ExplorerTokens.sidebarWidth,
+                    max: ExplorerTokens.sidebarMaxWidth
+                )
         } detail: {
             VStack(spacing: 0) {
                 tabBarStrip(store: store)
                 Divider()
+                    .overlay(ExplorerTokens.divider(for: colorScheme))
+                CommandToolbarView(store: store)
+                Divider()
+                    .overlay(ExplorerTokens.divider(for: colorScheme))
                 if !store.isDualPaneEnabled {
                     OmnibarView(store: store, slot: .primary, showsFilterField: true)
                     Divider()
+                        .overlay(ExplorerTokens.divider(for: colorScheme))
                 }
-                CommandToolbarView(store: store)
-                Divider()
                 if let warningVolume = store.attentionVolume {
                     driveAttentionBanner(for: warningVolume, store: store)
                     Divider()
+                        .overlay(ExplorerTokens.divider(for: colorScheme))
                 }
 
-                HStack(spacing: 0) {
-                    ExplorerSplitContainerView(store: store)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if store.showPreviewPane {
-                        Divider()
-                        PreviewPaneView(store: store)
-                            .frame(width: 260)
+                ZStack(alignment: .bottomTrailing) {
+                    HStack(spacing: 0) {
+                        ExplorerSplitContainerView(store: store)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if store.showPreviewPane && !store.currentPane.isHome && !store.isSearchMode {
+                            Divider()
+                                .overlay(ExplorerTokens.divider(for: colorScheme))
+                            PreviewPaneView(store: store)
+                                .frame(width: ExplorerTokens.previewPaneWidth)
+                        }
+                    }
+
+                    // Floating Transfer Speed HUD matching `ux_ref_2_details_transfer_preview.png`
+                    if let activeJob = store.activeTransferJobs.first, !store.isTransferHUDDismissed {
+                        TransferSpeedHUD(store: store, job: activeJob)
+                            .padding(ExplorerTokens.spaceLG)
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     }
                 }
+                .animation(reduceMotion ? nil : .easeOut(duration: ExplorerTokens.crispTransitionDuration), value: store.isTransferHUDDismissed)
 
                 Divider()
+                    .overlay(ExplorerTokens.divider(for: colorScheme))
                 StatusBarView(store: store)
             }
+            .background(ExplorerTokens.background(for: colorScheme))
         }
     }
 
-    // MARK: - Tab Bar Strip
+    // MARK: - Chrome / Win11 Tab Bar Strip
     private func tabBarStrip(store: ExplorerStore) -> some View {
         HStack(spacing: 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(Array(store.tabs.enumerated()), id: \.element.id) { index, tab in
                         let isActive = index == store.safeActiveTabIndex
+                        let iconName = tab.isHome ? "house.fill" : "folder.fill"
+                        let iconTint = isActive ? store.accentColor : ExplorerTokens.textSecondary(for: colorScheme)
+
                         HStack(spacing: 6) {
-                            Image(systemName: "folder.fill")
-                                .font(.caption2)
-                                .foregroundStyle(isActive ? Color.accentColor : .secondary)
-                            Text(tab.title)
-                                .font(.caption.weight(isActive ? .semibold : .regular))
+                            Image(systemName: iconName)
+                                .font(.system(size: 11))
+                                .foregroundStyle(iconTint)
+                            Text(store.isSearchMode && isActive ? "Search Results" : tab.title)
+                                .font(.system(size: 12, weight: isActive ? .semibold : .regular))
+                                .foregroundStyle(isActive ? ExplorerTokens.textPrimary(for: colorScheme) : ExplorerTokens.textSecondary(for: colorScheme))
                                 .lineLimit(1)
                             if store.tabs.count > 1 {
                                 Button {
@@ -161,26 +197,27 @@ public struct McFilesShellView: View {
                                 } label: {
                                     Image(systemName: "xmark")
                                         .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Close tab \(tab.title)")
                             }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                         .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(isActive ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.03))
+                            RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                                .fill(isActive ? ExplorerTokens.surface(for: colorScheme) : Color.primary.opacity(0.03))
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(isActive ? Color.accentColor.opacity(0.35) : Color.clear, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: ExplorerTokens.controlRadius, style: .continuous)
+                                .strokeBorder(isActive ? ExplorerTokens.divider(for: colorScheme) : Color.clear, lineWidth: 1)
                         )
                         .contentShape(Rectangle())
                         .onTapGesture {
                             store.selectTab(at: index)
                         }
+                        .accessibilityAddTraits(isActive ? .isSelected : [])
                     }
                 }
             }
@@ -189,8 +226,9 @@ public struct McFilesShellView: View {
                 store.newTab()
             } label: {
                 Image(systemName: "plus")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 24, height: 22)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                    .frame(width: 26, height: 24)
             }
             .buttonStyle(.plain)
             .help("New Tab (⌘T)")
@@ -201,45 +239,53 @@ public struct McFilesShellView: View {
             Button {
                 store.showCommandPalette = true
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Image(systemName: "command")
                     Text("K")
                 }
-                .font(.caption2.monospaced().weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(Color.primary.opacity(0.05))
-                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(ExplorerTokens.surface(for: colorScheme))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(ExplorerTokens.divider(for: colorScheme), lineWidth: 1)
+                )
             }
             .buttonStyle(.plain)
             .help("Command Palette (⌘⇧P / ⌘K)")
             .accessibilityLabel("Open command palette")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Color.primary.opacity(0.02))
+        .padding(.horizontal, ExplorerTokens.spaceMD)
+        .padding(.vertical, 6)
+        .background(ExplorerTokens.background(for: colorScheme))
     }
 
     // MARK: - Inline Drive Doctor Attention Banner
     private func driveAttentionBanner(for volume: VolumeInfo, store: ExplorerStore) -> some View {
         let report = DiagnosticRuleEvaluator.evaluate(volume: volume)
+        let toneColor = report.doNotInitializeWarning ? ExplorerTokens.danger : ExplorerTokens.warning
         return HStack(spacing: 10) {
             Image(systemName: report.doNotInitializeWarning ? "hand.raised.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(report.doNotInitializeWarning ? .red : .orange)
+                .foregroundStyle(toneColor)
             VStack(alignment: .leading, spacing: 1) {
                 Text("\(volume.name) — \(report.headline)")
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(ExplorerTokens.textPrimary(for: colorScheme))
                 Text(report.doNotInitializeWarning ? "Do NOT click Initialize or Erase. Inspect safely first." : "McFiles kept this drive safe.")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
             }
             Spacer()
             Button("Inspect Safely") {
                 store.openDriveDoctor(for: volume)
             }
             .buttonStyle(.borderedProminent)
-            .tint(report.doNotInitializeWarning ? .red : .orange)
+            .tint(toneColor)
             .controlSize(.small)
 
             Button("Dismiss") {
@@ -248,9 +294,9 @@ public struct McFilesShellView: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, ExplorerTokens.spaceMD)
         .padding(.vertical, 7)
-        .background((report.doNotInitializeWarning ? Color.red : Color.orange).opacity(0.08))
+        .background(toneColor.opacity(0.09))
     }
 
     // MARK: - Compact iPhone Shell (NavigationStack + Sticky Thumb Bottom Bar)
@@ -263,23 +309,35 @@ public struct McFilesShellView: View {
                     Divider()
                 }
 
-                OmnibarView(store: store, slot: .primary, showsFilterField: false)
-                Divider()
-
-                FileBrowserPaneView(store: store, slot: .primary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if store.isSearchMode {
+                    SearchResultsView(store: store)
+                } else if store.currentPane.isHome {
+                    HomeDashboardView(store: store)
+                } else {
+                    OmnibarView(store: store, slot: .primary, showsFilterField: false)
+                    Divider()
+                    FileBrowserPaneView(store: store, slot: .primary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
 
                 Divider()
                 mobileBottomBar(store: store)
             }
-            .navigationTitle(store.currentPane.title)
+            .navigationTitle(store.isSearchMode ? "Search" : store.currentPane.title)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(
                 text: Binding(
-                    get: { store.currentPane.filterText },
-                    set: { store.setFilterText($0) }
+                    get: { store.isSearchMode ? store.searchQuery : store.currentPane.filterText },
+                    set: { value in
+                        if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            store.clearSearch()
+                            store.setFilterText("")
+                        } else {
+                            store.performSearch(value)
+                        }
+                    }
                 ),
-                prompt: "Search or filter folder…"
+                prompt: "Search files…"
             )
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -359,6 +417,16 @@ public struct McFilesShellView: View {
             Spacer()
 
             Menu {
+                Button { store.navigateHome() } label: {
+                    Label("Home", systemImage: "house")
+                }
+                Button { store.showDuplicateFinder = true } label: {
+                    Label("Find Duplicates…", systemImage: "square.on.square.dashed")
+                }
+                Button { store.showStorageUsage = true } label: {
+                    Label("Storage Usage…", systemImage: "chart.pie")
+                }
+                Divider()
                 Button { store.showCompanionPairing = true } label: {
                     Label("Companion Share", systemImage: "desktopcomputer")
                 }
