@@ -11,13 +11,14 @@ public struct DriveDoctorSheet: View {
     @Bindable var store: ExplorerStore
     @Environment(\.dismiss) private var dismiss
     @State private var showFastStartupSteps = false
+    @State private var exportedReportText: String?
 
     public init(store: ExplorerStore) {
         self.store = store
     }
 
     private var report: DiagnosticReport? {
-        store.activeDiagnosticReport ?? store.activeVolume.map(DiagnosticRuleEvaluator.evaluate(volume:))
+        store.activeDiagnosticReport ?? store.activeVolume.map { store.hardwareDiagnostics.evaluateVolume($0) }
     }
 
     public var body: some View {
@@ -39,6 +40,8 @@ public struct DriveDoctorSheet: View {
                                 .foregroundStyle(.secondary)
                         }
 
+                        liveHardwareTelemetrySection(report.volume)
+
                         if !report.recommendedActions.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Text("Safe Next Steps")
@@ -52,6 +55,20 @@ public struct DriveDoctorSheet: View {
                         if showFastStartupSteps || report.volume.mountAccess == .readOnlyHibernated || report.volume.mountAccess == .readOnlyDirty {
                             windowsFastStartupGuide
                         }
+
+                        if let exportedReportText {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Anonymized Diagnostic Report")
+                                    .font(.subheadline.weight(.semibold))
+                                Text(exportedReportText)
+                                    .font(.caption.monospaced())
+                                    .textSelection(.enabled)
+                                    .padding(10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color.primary.opacity(0.04))
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            }
+                        }
                     }
                     .padding(20)
                 } else {
@@ -62,12 +79,76 @@ public struct DriveDoctorSheet: View {
             }
             .navigationTitle("Drive Doctor")
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Refresh Probes") {
+                        Task {
+                            _ = await store.hardwareDiagnostics.refreshDiskInventory()
+                            _ = await store.hardwareDiagnostics.probeUSBLinks()
+                            _ = store.hardwareDiagnostics.detectNTFSDrivers()
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
+            .task {
+                _ = await store.hardwareDiagnostics.refreshDiskInventory()
+                _ = await store.hardwareDiagnostics.probeUSBLinks()
+                _ = store.hardwareDiagnostics.detectNTFSDrivers()
+            }
         }
-        .frame(minWidth: 460, minHeight: 420)
+        .frame(minWidth: 500, minHeight: 460)
+    }
+
+    @ViewBuilder
+    private func liveHardwareTelemetrySection(_ volume: VolumeInfo) -> some View {
+        let diag = store.hardwareDiagnostics
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Read-Only Hardware & Driver Telemetry")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Button("Export Report") {
+                    let bundle = diag.exportAnonymizedReport(
+                        for: volume,
+                        usbHealth: diag.usbLinks.first,
+                        exfatResult: diag.lastExFATCheck
+                    )
+                    exportedReportText = bundle.markdown
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+
+            if let ntfs = diag.ntfsDriverStatus {
+                Text("NTFS Drivers: \(ntfs.summary)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !diag.usbLinks.isEmpty, let link = diag.usbLinks.first {
+                Text("USB Link: \(link.summary)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let exfat = diag.lastExFATCheck {
+                Text("exFAT Dry-Run (`fsck_exfat -n`): \(exfat.summary)")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+            } else if let bsdID = volume.bsdIdentifier, volume.filesystemType == .exFAT {
+                Button("Run Read-Only exFAT Dry-Run (`-n`)") {
+                    Task {
+                        _ = await diag.runExFATDryRun(bsdID: bsdID)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.04))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func headerCard(_ report: DiagnosticReport) -> some View {
@@ -273,7 +354,24 @@ public struct CopyOffConvertWizardSheet: View {
                             .disabled(!canAdvance)
                     } else {
                         Button("Finish Plan") {
-                            store.showToast("Conversion plan ready for \(targetVolumeName) → \(selectedTargetFormat.rawValue)")
+                            if let vol = store.activeDiagnosticReport?.volume ?? store.activeVolume {
+                                let rec = store.hardwareDiagnostics.recommendFormat(
+                                    usesMac: true,
+                                    usesWindows: true,
+                                    usesMobile: false,
+                                    maxFileOver4GB: true
+                                )
+                                let plan = store.hardwareDiagnostics.buildConvertPlan(
+                                    volume: vol,
+                                    backupURL: ExplorerFormatting.defaultHomeURL(),
+                                    targetFormat: selectedTargetFormat,
+                                    freeBytes: vol.freeBytes,
+                                    destinationVolumeName: targetVolumeName
+                                )
+                                store.showToast("Plan ready (\(plan.steps.count) steps, recommended: \(rec.recommended.rawValue))")
+                            } else {
+                                store.showToast("Conversion plan ready for \(targetVolumeName) → \(selectedTargetFormat.rawValue)")
+                            }
                             dismiss()
                         }
                         .buttonStyle(.borderedProminent)
@@ -427,6 +525,18 @@ public struct CommandPaletteSheet: View {
             PaletteAction(id: "batch-rename", title: "Batch Rename Selected…", shortcut: "", systemImage: "text.badge.plus") {
                 store.showBatchRename = true
             },
+            PaletteAction(id: "undo", title: "Undo Last Action", shortcut: store.shortcutStore.effectiveShortcut(for: .undo) ?? "⌘Z", systemImage: "arrow.uturn.backward") {
+                store.undoLastOperation()
+            },
+            PaletteAction(id: "redo", title: "Redo Last Action", shortcut: store.shortcutStore.effectiveShortcut(for: .redo) ?? "⌘⇧Z", systemImage: "arrow.uturn.forward") {
+                store.redoLastOperation()
+            },
+            PaletteAction(id: "extract-zip", title: "Extract ZIP Archive Here…", shortcut: "", systemImage: "archivebox.fill") {
+                store.extractSelectedArchive()
+            },
+            PaletteAction(id: "mtp-devices", title: "USB / MTP Devices (Android & Camera)…", shortcut: "⌘⇧M", systemImage: "cable.connector") {
+                store.openMTPDevices()
+            },
             PaletteAction(id: "transfers", title: "Open Transfer Queue", shortcut: "", systemImage: "arrow.left.arrow.right.circle") {
                 store.showTransferQueue = true
             },
@@ -436,10 +546,13 @@ public struct CommandPaletteSheet: View {
             PaletteAction(id: "remote", title: "Connect Remote Server (SMB/SFTP/WebDAV)", shortcut: "", systemImage: "server.rack") {
                 store.showRemoteConnect = true
             },
-            PaletteAction(id: "properties", title: "Properties / Get Info", shortcut: "⌘I", systemImage: "info.circle") {
+            PaletteAction(id: "properties", title: "Properties / Get Info", shortcut: store.shortcutStore.effectiveShortcut(for: .properties) ?? "⌘I", systemImage: "info.circle") {
                 store.showProperties = true
             },
-            PaletteAction(id: "settings", title: "Settings…", shortcut: "⌘,", systemImage: "gearshape") {
+            PaletteAction(id: "shortcuts", title: "Customize Keyboard Shortcuts…", shortcut: "", systemImage: "keyboard") {
+                store.showShortcutEditor = true
+            },
+            PaletteAction(id: "settings", title: "Settings…", shortcut: store.shortcutStore.effectiveShortcut(for: .settings) ?? "⌘,", systemImage: "gearshape") {
                 store.showSettings = true
             }
         ]
@@ -448,7 +561,10 @@ public struct CommandPaletteSheet: View {
     private var filteredActions: [PaletteAction] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return actions }
-        return actions.filter { $0.title.localizedCaseInsensitiveContains(q) }
+        let registryMatches = Set(store.backend.searchCommands(q).map(\.title))
+        return actions.filter {
+            $0.title.localizedCaseInsensitiveContains(q) || registryMatches.contains($0.title)
+        }
     }
 
     public var body: some View {
@@ -617,21 +733,19 @@ public struct BatchRenameSheet: View {
 
     private var previewPairs: [(item: FileItem, newName: String)] {
         let selected = store.selectedItems
-        return selected.enumerated().map { idx, item in
-            let ns = item.name as NSString
-            let stem = item.isDirectoryLike ? item.name : ns.deletingPathExtension
-            let ext = item.isDirectoryLike ? "" : ns.pathExtension
-            var updatedStem = stem
-            if !findText.isEmpty {
-                updatedStem = updatedStem.replacingOccurrences(of: findText, with: replaceText)
-            }
-            updatedStem = "\(prefix)\(updatedStem)\(suffix)"
-            if addCounter {
-                updatedStem += "-\(String(format: "%02d", startNumber + idx))"
-            }
-            let finalName = ext.isEmpty ? updatedStem : "\(updatedStem).\(ext)"
-            return (item, finalName)
-        }
+        let rule = BatchRenameRule(
+            findText: findText,
+            replaceText: replaceText,
+            prefix: prefix,
+            suffix: suffix,
+            numbering: addCounter ? NumberingSequence(start: startNumber, padWidth: 2) : nil
+        )
+        let previews = store.backend.previewBatchRename(
+            urls: selected.map(\.url),
+            rule: rule,
+            existingNames: Set(store.currentPane.items.map(\.name))
+        )
+        return zip(selected, previews).map { ($0, $1.proposedName) }
     }
 
     public var body: some View {
@@ -692,6 +806,8 @@ public struct BatchRenameSheet: View {
 public struct PropertiesInspectorSheet: View {
     @Bindable var store: ExplorerStore
     @Environment(\.dismiss) private var dismiss
+    @State private var checksumBundle: FileChecksumBundle?
+    @State private var isComputingChecksums = false
 
     public init(store: ExplorerStore) {
         self.store = store
@@ -739,6 +855,37 @@ public struct PropertiesInspectorSheet: View {
                             .controlSize(.small)
                         }
                     }
+                    if !item.isDirectoryLike {
+                        Section("Checksums") {
+                            if let bundle = checksumBundle, bundle.url == item.url {
+                                if let sha256 = bundle.sha256 {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("SHA-256").font(.caption2).foregroundStyle(.secondary)
+                                        Text(sha256).font(.caption2.monospaced()).textSelection(.enabled)
+                                    }
+                                }
+                                if let md5 = bundle.md5 {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("MD5").font(.caption2).foregroundStyle(.secondary)
+                                        Text(md5).font(.caption2.monospaced()).textSelection(.enabled)
+                                    }
+                                }
+                                if let crc32 = bundle.crc32 {
+                                    LabeledContent("CRC-32", value: crc32)
+                                        .font(.caption.monospaced())
+                                }
+                            } else {
+                                Button(isComputingChecksums ? "Computing…" : "Compute SHA-256 / MD5 / CRC-32") {
+                                    isComputingChecksums = true
+                                    Task {
+                                        checksumBundle = try? await store.backend.computeChecksums(for: item.url)
+                                        isComputingChecksums = false
+                                    }
+                                }
+                                .disabled(isComputingChecksums)
+                            }
+                        }
+                    }
                 } else {
                     Section("Current Folder") {
                         LabeledContent("Folder", value: store.currentPane.title)
@@ -758,7 +905,7 @@ public struct PropertiesInspectorSheet: View {
                 }
             }
         }
-        .frame(minWidth: 420, minHeight: 380)
+        .frame(minWidth: 440, minHeight: 420)
     }
 }
 
@@ -771,6 +918,10 @@ public struct CompanionPairingSheet: View {
         self.store = store
     }
 
+    private var qrPayloadString: String {
+        store.companion.pairingURLString ?? "\(store.companionLocalURLString)?token=\(store.companionPairingToken)"
+    }
+
     public var body: some View {
         NavigationStack {
             ScrollView {
@@ -780,38 +931,62 @@ public struct CompanionPairingSheet: View {
                         .foregroundStyle(.secondary)
 
                     HStack(spacing: 18) {
-                        qrMatrixCanvas(seed: "\(store.companionLocalURLString)?token=\(store.companionPairingToken)")
-                            .frame(width: 112, height: 112)
-                            .padding(8)
-                            .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
-                            )
+                        RealQRCodeView(payload: qrPayloadString, size: 120)
 
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Local Web Explorer (PWA)")
-                                .font(.subheadline.weight(.semibold))
-                            Text(store.companionLocalURLString)
+                            HStack(spacing: 8) {
+                                Text("Local Web Explorer (PWA)")
+                                    .font(.subheadline.weight(.semibold))
+                                FilesystemBadge(
+                                    label: store.companion.isRunning ? "Live" : "Stopped",
+                                    tone: store.companion.isRunning ? .positive : .neutral
+                                )
+                            }
+                            Text(store.companion.activeURL?.absoluteString ?? store.companionLocalURLString)
                                 .font(.callout.monospaced())
                                 .textSelection(.enabled)
                             HStack(spacing: 6) {
                                 Text("Token:")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                Text(store.companionPairingToken)
+                                Text(store.companion.pairingPayload?.token ?? store.companionPairingToken)
                                     .font(.caption.monospaced().weight(.bold))
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Color.accentColor.opacity(0.14))
                                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                             }
-                            Button("Rotate Token") {
-                                store.regeneratePairingToken()
+                            HStack(spacing: 8) {
+                                Button(store.companion.isRunning ? "Stop Bridge" : "Start Bridge") {
+                                    Task {
+                                        if store.companion.isRunning {
+                                            await store.companion.stopSharing()
+                                        } else {
+                                            let roots = store.volumes.compactMap(\.mountURL)
+                                            await store.companion.startSharing(
+                                                roots: roots.isEmpty ? [ExplorerFormatting.defaultHomeURL()] : roots,
+                                                port: UInt16(store.companionPort)
+                                            )
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+
+                                Button("Rotate Token") {
+                                    store.regeneratePairingToken()
+                                    Task {
+                                        await store.companion.rotatePairingToken()
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            if let err = store.companion.lastError {
+                                Text(err)
+                                    .font(.caption2)
+                                    .foregroundStyle(.red)
+                            }
                         }
                     }
 
@@ -840,52 +1015,7 @@ public struct CompanionPairingSheet: View {
                 }
             }
         }
-        .frame(minWidth: 460, minHeight: 380)
-    }
-
-    private func qrMatrixCanvas(seed: String) -> some View {
-        Canvas { context, size in
-            let grid = 17
-            let cell = min(size.width, size.height) / CGFloat(grid)
-            let bytes = Array(seed.utf8)
-            var hash: UInt64 = 14695981039346656037
-            for b in bytes {
-                hash ^= UInt64(b)
-                hash &*= 1099511628211
-            }
-
-            func drawFinder(rowOffset: Int, colOffset: Int) {
-                for r in 0..<5 {
-                    for c in 0..<5 {
-                        let border = r == 0 || r == 4 || c == 0 || c == 4
-                        let center = r == 2 && c == 2
-                        if border || center {
-                            let rect = CGRect(x: CGFloat(colOffset + c) * cell, y: CGFloat(rowOffset + r) * cell, width: cell, height: cell)
-                            context.fill(Path(rect), with: .color(.black))
-                        }
-                    }
-                }
-            }
-
-            drawFinder(rowOffset: 0, colOffset: 0)
-            drawFinder(rowOffset: 0, colOffset: grid - 5)
-            drawFinder(rowOffset: grid - 5, colOffset: 0)
-
-            var state = hash
-            for r in 0..<grid {
-                for c in 0..<grid {
-                    let inTopLeft = r < 6 && c < 6
-                    let inTopRight = r < 6 && c >= grid - 6
-                    let inBottomLeft = r >= grid - 6 && c < 6
-                    if inTopLeft || inTopRight || inBottomLeft { continue }
-                    state = state &* 6364136223846793005 &+ 1442695040888963407
-                    if (state >> 32) & 1 == 1 {
-                        let rect = CGRect(x: CGFloat(c) * cell, y: CGFloat(r) * cell, width: cell, height: cell)
-                        context.fill(Path(rect), with: .color(.black))
-                    }
-                }
-            }
-        }
+        .frame(minWidth: 480, minHeight: 400)
     }
 }
 
@@ -900,6 +1030,7 @@ public struct RemoteConnectSheet: View {
     @State private var portText = "445"
     @State private var sharePath = ""
     @State private var username = ""
+    @State private var password = ""
 
     public init(store: ExplorerStore) {
         self.store = store
@@ -926,9 +1057,10 @@ public struct RemoteConnectSheet: View {
                     TextField("Share / Path (optional)", text: $sharePath)
                 }
 
-                Section("Identity") {
+                Section("Identity (Stored in Keychain)") {
                     TextField("Display Name (optional)", text: $displayName)
                     TextField("Username (optional)", text: $username)
+                    SecureField("Password (optional, saved in Keychain)", text: $password)
                 }
 
                 if !store.remoteServers.isEmpty {
@@ -945,6 +1077,10 @@ public struct RemoteConnectSheet: View {
                                 Spacer()
                                 Button("Remove", role: .destructive) {
                                     store.removeRemoteServer(id: server.id)
+                                    _ = try? store.companion.deletePassword(
+                                        server: server.host,
+                                        account: server.username
+                                    )
                                 }
                                 .controlSize(.small)
                             }
@@ -969,14 +1105,42 @@ public struct RemoteConnectSheet: View {
                             sharePath: sharePath,
                             username: username
                         )
+                        if !password.isEmpty && !username.isEmpty {
+                            try? store.companion.savePassword(password, server: trimmedHost, account: username)
+                        }
                         store.addRemoteServer(entry)
+                        if scheme == "smb" {
+                            Task {
+                                let mounted = try? await store.companion.mountSMB(
+                                    host: trimmedHost,
+                                    share: sharePath,
+                                    username: username.isEmpty ? nil : username,
+                                    password: password.isEmpty ? nil : password
+                                )
+                                if let mounted {
+                                    store.navigate(to: mounted)
+                                }
+                            }
+                        } else if scheme == "sftp" {
+                            _ = store.companion.createSFTPClient(
+                                host: trimmedHost,
+                                port: Int(portText) ?? 22,
+                                username: username.isEmpty ? nil : username
+                            )
+                        } else if let url = URL(string: entry.connectionURLString) {
+                            _ = store.companion.createWebDAVClient(
+                                baseURL: url,
+                                username: username.isEmpty ? nil : username,
+                                password: password.isEmpty ? nil : password
+                            )
+                        }
                         dismiss()
                     }
                     .disabled(host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
-        .frame(minWidth: 440, minHeight: 380)
+        .frame(minWidth: 460, minHeight: 420)
     }
 }
 
@@ -1590,10 +1754,13 @@ public struct SettingsSheet: View {
                         Text("Grid").tag(FileViewMode.grid)
                         Text("List").tag(FileViewMode.list)
                         Text("Compact").tag(FileViewMode.compact)
+                        Text("Columns").tag(FileViewMode.columns)
+                        Text("Gallery").tag(FileViewMode.gallery)
                     }
 
                     Toggle("Compact Row Density (32pt rows)", isOn: $store.isCompactRowDensity)
                     Toggle("Always Keep Folders First", isOn: $store.foldersFirst)
+                    Toggle("Show File Name Extensions", isOn: $store.showFileExtensions)
                     Toggle("Show Hidden Files (⌘⇧.)", isOn: $store.showHiddenFiles)
                 }
 
@@ -1603,6 +1770,12 @@ public struct SettingsSheet: View {
                         Text("Windows Explorer (F2 rename, Return open, F5 refresh)").tag(KeybindingPreset.windowsExplorer)
                     }
                     .explorerChoicePickerStyle()
+
+                    Button("Customize Individual Shortcuts…") {
+                        dismiss()
+                        store.showShortcutEditor = true
+                    }
+                    .buttonStyle(.bordered)
                 }
 
                 Section("Cross-Platform Metadata Hygiene") {

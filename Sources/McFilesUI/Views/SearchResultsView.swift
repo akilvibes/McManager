@@ -31,6 +31,30 @@ public struct SearchResultsView: View {
             searchHeader
             Divider()
                 .overlay(ExplorerTokens.divider(for: colorScheme))
+            SavedSearchBar(
+                presets: store.savedSearchPresets,
+                activePresetID: store.activeSavedSearchPresetID,
+                onSelect: { preset in
+                    store.applySavedSearchPreset(preset)
+                },
+                onSaveCurrent: store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : {
+                    let q = SearchQuery(text: store.searchQuery, includeHidden: store.showHiddenFiles)
+                    let saved = SavedSearchPreset(title: store.searchQuery, symbolName: "magnifyingglass", query: q)
+                    store.savedSearchPresets.append(saved)
+                    store.activeSavedSearchPresetID = saved.id
+                },
+                onDeletePreset: { preset in
+                    store.savedSearchPresets.removeAll { $0.id == preset.id }
+                    if store.activeSavedSearchPresetID == preset.id {
+                        store.activeSavedSearchPresetID = nil
+                    }
+                }
+            )
+            .padding(.horizontal, ExplorerTokens.spaceLG)
+            .padding(.vertical, 6)
+            .background(ExplorerTokens.surface(for: colorScheme))
+            Divider()
+                .overlay(ExplorerTokens.divider(for: colorScheme))
 
             ScrollView {
                 VStack(alignment: .leading, spacing: ExplorerTokens.spaceLG) {

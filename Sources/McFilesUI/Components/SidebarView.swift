@@ -90,16 +90,22 @@ public struct SidebarView: View {
             // Android / MTP Devices
             Section {
                 Button {
-                    store.showToast("Connect an Android phone or camera via USB (MTP / ADB discovery ready)")
+                    store.openMTPDevices()
                 } label: {
                     HStack {
                         Label("USB Devices (MTP)", systemImage: "cable.connector")
                         Spacer()
-                        FilesystemBadge(label: "Ready", tone: .neutral)
+                        if store.hardwareDiagnostics.hasActiveMTPConflicts {
+                            FilesystemBadge(label: "Conflict", tone: .warning)
+                        } else if !store.hardwareDiagnostics.allConnectedDevices.isEmpty {
+                            FilesystemBadge(label: "\(store.hardwareDiagnostics.allConnectedDevices.count)", tone: .positive)
+                        } else {
+                            FilesystemBadge(label: "Ready", tone: .neutral)
+                        }
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("USB MTP Devices, ready")
+                .accessibilityLabel("USB MTP Devices")
             } header: {
                 Text("Devices")
                     .font(.caption.weight(.semibold))
@@ -131,7 +137,9 @@ public struct SidebarView: View {
                     HStack {
                         Label("McFiles Mac Bridge", systemImage: "iphone.radiowaves.left.and.right")
                         Spacer()
-                        if !store.companionHosts.isEmpty {
+                        if store.companion.isRunning {
+                            FilesystemBadge(label: "Live", tone: .positive)
+                        } else if !store.companionHosts.isEmpty {
                             FilesystemBadge(label: "\(store.companionHosts.count)", tone: .positive)
                         }
                     }

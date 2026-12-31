@@ -37,6 +37,16 @@ public struct OmnibarView: View {
         return "Search \(pane.title)"
     }
 
+    private var pathSuggestions: [URL] {
+        let candidates = store.bookmarks + pane.items.filter(\.isDirectoryLike).map(\.url) + store.volumes.compactMap(\.mountURL)
+        return store.backend.autocomplete(
+            input: pathDraft,
+            candidates: candidates,
+            homeDirectory: ExplorerFormatting.defaultHomeURL(),
+            limit: 6
+        )
+    }
+
     public var body: some View {
         HStack(spacing: ExplorerTokens.spaceSM) {
             navigationButtons
@@ -138,6 +148,38 @@ public struct OmnibarView: View {
                         isEditingPath = false
                     }
                     #endif
+                    .popover(
+                        isPresented: Binding(
+                            get: { isEditingPath && !pathSuggestions.isEmpty },
+                            set: { _ in }
+                        ),
+                        arrowEdge: .bottom
+                    ) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(pathSuggestions, id: \.self) { url in
+                                Button {
+                                    pathDraft = url.path
+                                    isEditingPath = false
+                                    store.navigate(to: url, in: slot)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "folder")
+                                            .font(.caption)
+                                            .foregroundStyle(store.accentColor)
+                                        Text(url.path)
+                                            .font(.caption.monospaced())
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(6)
+                        .frame(minWidth: 280)
+                    }
 
                 Button {
                     let target = pathDraft

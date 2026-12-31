@@ -133,31 +133,54 @@ public struct FileBrowserPaneView: View {
     }
 
     public var body: some View {
-        Group {
-            if let errorMessage = pane.errorMessage {
-                errorStateView(message: errorMessage)
-            } else if pane.isLoading && pane.items.isEmpty {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text("Loading \(pane.title)…")
-                        .font(.callout)
-                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if items.isEmpty {
-                emptyStateView
-            } else {
-                switch store.viewMode {
-                case .details:
-                    detailsView
-                case .grid:
-                    gridView
-                case .list:
-                    listView
-                case .compact:
-                    compactView
-                case .columns:
-                    columnsView
+        VStack(spacing: 0) {
+            if store.isTrashFolder(pane.currentURL) {
+                TrashActionBar(
+                    itemCount: items.count,
+                    selectedCount: pane.selectedIDs.count,
+                    totalBytes: items.reduce(0) { $0 + $1.sizeBytes },
+                    onRestoreSelected: {
+                        store.showToast("Use Undo (⌘Z) or drag items out of Trash to restore")
+                    },
+                    onEmptyTrash: {
+                        store.selectAll(in: slot)
+                        store.showPermanentDeleteConfirmation = true
+                    }
+                )
+                Divider()
+                    .overlay(ExplorerTokens.divider(for: colorScheme))
+            }
+
+            Group {
+                if let errorMessage = pane.errorMessage {
+                    errorStateView(message: errorMessage)
+                } else if pane.isLoading && pane.items.isEmpty {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text("Loading \(pane.title)…")
+                            .font(.callout)
+                            .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if items.isEmpty {
+                    emptyStateView
+                } else {
+                    switch store.viewMode {
+                    case .details:
+                        detailsView
+                    case .grid:
+                        gridView
+                    case .list:
+                        listView
+                    case .compact:
+                        compactView
+                    case .columns:
+                        columnsView
+                    case .gallery:
+                        GalleryView(store: store, slot: slot) {
+                            store.toggleQuickLook()
+                        }
+                    }
                 }
             }
         }
@@ -173,19 +196,49 @@ public struct FileBrowserPaneView: View {
         }
     }
 
-    // MARK: - Details View (Default inside folders — `32pt` compact / `40pt` comfortable + Tags column)
+    // MARK: - Details View (Native AppKit NSTableView on macOS when ungrouped, FileGrouper SwiftUI fallback)
+    @ViewBuilder
     private var detailsView: some View {
-        VStack(spacing: 0) {
-            detailsHeaderRow
-            Divider()
-                .overlay(ExplorerTokens.divider(for: colorScheme))
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(items) { item in
-                        detailsRow(for: item)
-                        Divider()
-                            .overlay(ExplorerTokens.divider(for: colorScheme).opacity(0.55))
-                            .padding(.leading, 40)
+        if store.groupingMode == .none, let renderer = store.nativeDetailsRenderer {
+            renderer(slot, store)
+        } else {
+            VStack(spacing: 0) {
+                detailsHeaderRow
+                Divider()
+                    .overlay(ExplorerTokens.divider(for: colorScheme))
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        if store.groupingMode == .none {
+                            ForEach(items) { item in
+                                detailsRow(for: item)
+                                Divider()
+                                    .overlay(ExplorerTokens.divider(for: colorScheme).opacity(0.55))
+                                    .padding(.leading, 40)
+                            }
+                        } else {
+                            let sections = FileGrouper.group(items, by: store.groupingMode)
+                            ForEach(sections) { section in
+                                HStack {
+                                    Text(section.title)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                                    Spacer()
+                                    Text("\(section.items.count)")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(ExplorerTokens.textSecondary(for: colorScheme))
+                                }
+                                .padding(.horizontal, ExplorerTokens.spaceMD)
+                                .padding(.vertical, 5)
+                                .background(ExplorerTokens.background(for: colorScheme).opacity(0.7))
+
+                                ForEach(section.items) { item in
+                                    detailsRow(for: item)
+                                    Divider()
+                                        .overlay(ExplorerTokens.divider(for: colorScheme).opacity(0.55))
+                                        .padding(.leading, 40)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -740,7 +793,7 @@ public struct FileBrowserPaneView: View {
                 }
                 #endif
         } else {
-            Text(item.displayName)
+            Text(store.itemDisplayName(for: item))
                 .lineLimit(multiline ? 2 : 1)
                 .truncationMode(.middle)
         }
@@ -825,6 +878,19 @@ public struct FileBrowserPaneView: View {
         } label: {
             Label("Open", systemImage: "arrow.up.forward.app")
         }
+        if let onOpenWith = store.onOpenWithApp, !item.isDirectoryLike {
+            Button {
+                onOpenWith(item.url)
+            } label: {
+                Label("Open With Default App…", systemImage: "app.badge")
+            }
+        }
+        Button {
+            store.setSelection([item.id], in: slot)
+            store.toggleQuickLook()
+        } label: {
+            Label("Quick Look", systemImage: "eye")
+        }
         if item.isDirectoryLike {
             Button {
                 store.newTab(at: item.url)
@@ -851,6 +917,14 @@ public struct FileBrowserPaneView: View {
             store.compressSelectedToZip()
         } label: {
             Label("Compress to ZIP", systemImage: "archivebox")
+        }
+        if item.fileExtension == "zip" {
+            Button {
+                store.setSelection([item.id], in: slot)
+                store.extractSelectedArchive()
+            } label: {
+                Label("Extract ZIP Here…", systemImage: "archivebox.fill")
+            }
         }
 
         Menu {

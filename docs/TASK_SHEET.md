@@ -26,11 +26,12 @@
 | T-008 | `MTPModels`, `MTPConflictDoctor`, `MTPDeviceQuirkDB`, `MTPProvider`, `ADBProvider` | Android MTP & ADB | `Sources/McFilesMTP/`, `Tests/McFilesMTPTests/` | `[x]` | Zero Electron, `ptpcamerad`/Photos detector, mockable transport | Done 2026-12-31 |
 | T-009 | `CompanionSecurity`, `LocalWebPWAAssets`, `CompanionHTTPProtocol`, `CompanionServer`, `RemoteShareModels` | Companion PWA & Remote | `Sources/McFilesRemote/`, `Tests/McFilesRemoteTests/` | `[x]` | Path-jail blocks `../`, 206 Range streaming, zero-CDN PWA (`node --check` pass) | Done 2026-12-31 |
 | T-010 | Full FileFlow-styled SwiftUI Explorer UX + macOS `NSTableView` bridge + `DiskMonitor` + `TerminalLauncher` + iOS bridges + `FinderSync` + `FSKit` stub | Explorer UX & Platform | `Sources/McFilesUI/`, `Apps/`, `Extensions/` | `[x]` | Matches `DESIGN.md`, `docs/design_tokens.json`, & both UX refs (Home, Search, Details/Tags, Preview, TransferSpeedHUD, DuplicateFinder, StorageUsage, Themes) | Done 2026-12-31 |
-| T-011 | `scripts/static-audit.py`, `scripts/build-macos-adhoc.sh`, `scripts/check-helpers-macos.sh` | Alex / Tooling | `scripts/` | `[x]` | **0 audit issues across 71 Swift files / 27,982 lines / 223 public types** | Done 2026-12-31 |
+| T-011 | `scripts/static-audit.py`, `scripts/build-macos-adhoc.sh`, `scripts/check-helpers-macos.sh` | Alex / Tooling | `scripts/` | `[x]` | **0 audit issues across 84 Swift files / 35,270 lines / 247 public types** | Done 2026-12-31 |
 | T-012 | `ThemeModels` (`FileFlowPalette`, `FileFlowDesignTokens`, themes, tags, tile colors) | Backend Feature | `Sources/McFilesCore/`, `Tests/McFilesCoreTests/` | `[x]` | 100% HEX parity w/ `docs/design_tokens.json`, backward-compatible `Codable`, unit tests | Done 2026-12-31 |
 | T-013 | `DuplicateFinderService` (3-stage size → 64KB head+tail → full SHA-256) | Backend Feature | `Sources/McFilesTransfers/`, `Tests/McFilesTransfersTests/` | `[x]` | Symlink-loop safe, `wastedBytes` sorted, wired to `DuplicateFinderSheet`, unit tests | Done 2026-12-31 |
 | T-014 | `StorageUsageAnalyzer` (categories, top folders, largest files, percentages) | Backend Feature | `Sources/McFilesDiagnostics/`, `Tests/McFilesDiagnosticsTests/` | `[x]` | Symlink-loop safe, `maxDepth`, wired to `StorageUsageSheet`, unit tests | Done 2026-12-31 |
 | T-015 | Establish root `DESIGN.md` & archive FileFlow Brand Kit (`docs/assets/brand/`, `docs/design_tokens.json`) | Alex / Design | `DESIGN.md`, `docs/` | `[x]` | Permanent visual source of truth for colors, type, spacing, motion, a11y | Done 2026-12-31 |
+| T-016 | Windows File Explorer End-to-End Parity Audit & Checklist | Alexandria | `docs/WINDOWS_EXPLORER_PARITY_CHECKLIST.md` | `[x]` | Reddit/HN/Microsoft Support/YouTube summary synthesis + anti-patterns | Done 2026-12-31 |
 
 ---
 
@@ -38,11 +39,11 @@
 
 | ID | Task | Owner Squad | Module / Path | Status | Dependencies | Notes |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| T-101 | Cross-module wiring (connect `ExplorerStore` to `LocalFileSystemProvider`, `TransferEngine`, `UndoJournal`, `DriveDoctor`, `MTPProvider`, `CompanionServer`) | Alex + UX | `Sources/McFilesUI/` | `[ ]` | T-004..T-010 | Next integration step |
-| T-102 | Cross-module static audit (imports, `#if os(...)` guards, Swift 6 `Sendable`, zero `ObservableObject`, zero `/bin/sh -c`) | Alex + Alexandria | All `Sources/`, `Apps/`, `Tests/` | `[ ]` | T-004..T-010 | Before pushing |
-| T-103 | Alexandria red-team data-safety review (cross-volume move, dirty NTFS, exFAT repair, path-jail, zip-slip) | Alexandria | Whole repo | `[ ]` | T-101, T-102 | Mandatory gate |
-| T-104 | Commit & push full-fledged code batch to `akilvibes/McManager` | Alex | `main` | `[ ]` | T-102, T-103 | CI stays manual |
-| T-105 | Manual macOS CI run (`workflow_dispatch`) — compile Swift 6 `-warnings-as-errors` + `swift test` + XcodeGen check | Alex | `.github/workflows/ci.yml` | `[ ]` | Owner approves CI trigger | First real Swift compile |
+| T-101 | Cross-module wiring (connect `ExplorerStore` & sheets to all 34+ backend services, `NativeExplorerTableView`, `QuickLookCoordinator`, `MTPDevicesSheet`, `ShortcutEditorView`, `GalleryView`, `RealQRCodeView`, `WebDAVClient`, `SMBShareMounter`, `SFTPClient`) | Alex + Phase A/B | `Sources/McFilesUI/`, `Sources/McFilesRemote/`, `Apps/` | `[x]` | T-004..T-010 | Done 2026-12-31 |
+| T-102 | Cross-module static audit (imports, `#if os(...)` guards, Swift 6 `Sendable`, zero `ObservableObject`, zero `/bin/sh -c`) | Alex + Alexandria | All `Sources/`, `Apps/`, `Tests/` | `[x]` | T-101 | **84 files, 35,270 lines, 0 issues** |
+| T-103 | Alexandria red-team data-safety review (cross-volume move, dirty NTFS, exFAT dry-run, path-jail, zip-slip, Keychain secrets) | Alexandria | Whole repo | `[x]` | T-101, T-102 | Passed 2026-12-31 |
+| T-104 | Commit & push full-fledged code batch to `akilvibes/McManager` | Alex | `main` | `[x]` | T-102, T-103 | CI stays manual |
+| T-105 | Manual macOS CI run (`workflow_dispatch`) — compile Swift 6 `-warnings-as-errors` + `swift test` + XcodeGen check | Alex | `.github/workflows/ci.yml` | `[ ]` | Owner approves CI trigger | Ready for owner trigger |
 | T-106 | Fix any compiler/test/SwiftLint findings from CI | Alex | As needed | `[ ]` | T-105 | Log failures in `RCA_LOG.md` |
 | T-107 | Bundle/document optional external helpers (`ntfs-3g`, `go-mtpx`, `adb`) & \$0 release guide | Storage + Release | `docs/ZERO_COST_GUIDE.md`, scripts | `[ ]` | T-106 | Respect `ADR-002` GPL boundary |
 | T-108 | Hardware validation matrix (real NTFS HDD, exFAT SSD, Android Samsung/Pixel, iPhone Safari PWA) | Owner + Alex | Real devices | `[ ]` | T-106 | Log quirks into `MTPDeviceQuirkDB` |

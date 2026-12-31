@@ -82,6 +82,31 @@ public struct McFilesShellView: View {
         .sheet(isPresented: binding(for: \.showSettings)) {
             SettingsSheet(store: boundStore)
         }
+        .sheet(isPresented: binding(for: \.showMTPDevices)) {
+            MTPDevicesSheet(coordinator: boundStore.hardwareDiagnostics) { deviceURL in
+                boundStore.showMTPDevices = false
+                boundStore.showToast("MTP device path ready: \(deviceURL.path)")
+            }
+        }
+        .sheet(isPresented: binding(for: \.showShortcutEditor)) {
+            ShortcutEditorView(shortcutStore: boundStore.shortcutStore) { newPreset in
+                boundStore.keybindingPreset = newPreset
+            }
+        }
+        .sheet(
+            item: Binding(
+                get: { boundStore.activeConflictPrompt },
+                set: { newValue in
+                    if newValue == nil, boundStore.activeConflictPrompt != nil {
+                        boundStore.resolveConflict(ConflictResolutionDecision(action: .cancel, applyToAll: false))
+                    }
+                }
+            )
+        ) { prompt in
+            ConflictResolutionSheet(prompt: prompt) { decision in
+                boundStore.resolveConflict(decision)
+            }
+        }
         .alert("New Folder", isPresented: binding(for: \.showNewFolderDialog)) {
             TextField("Folder name", text: $newFolderName)
             Button("Cancel", role: .cancel) {}

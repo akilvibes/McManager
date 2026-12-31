@@ -41,6 +41,15 @@ struct McFilesMacApp: App {
                     .keyboardShortcut("t", modifiers: [.command, .shift])
             }
 
+            CommandGroup(replacing: .undoRedo) {
+                Button("Undo") { store.undoLastOperation() }
+                    .keyboardShortcut("z", modifiers: .command)
+                    .disabled(!store.backend.canUndo)
+                Button("Redo") { store.redoLastOperation() }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+                    .disabled(!store.backend.canRedo)
+            }
+
             CommandGroup(replacing: .pasteboard) {
                 Button("Cut") { store.cutSelected() }
                     .keyboardShortcut("x", modifiers: .command)
@@ -69,6 +78,7 @@ struct McFilesMacApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { store.showSettings = true }
                     .keyboardShortcut(",", modifiers: .command)
+                Button("Customize Shortcuts…") { store.showShortcutEditor = true }
             }
 
             CommandMenu("Go") {
@@ -98,6 +108,8 @@ struct McFilesMacApp: App {
                 Button("Command Palette (Alt)…") { store.showCommandPalette = true }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
                 Divider()
+                Button("Quick Look") { store.toggleQuickLook() }
+                    .keyboardShortcut(.space, modifiers: [])
                 Button("Toggle Dual Pane") { store.toggleDualPane() }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("Toggle Preview Pane") { store.showPreviewPane.toggle() }
@@ -115,6 +127,8 @@ struct McFilesMacApp: App {
 
             CommandMenu("Drives") {
                 Button("Drive Doctor…") { store.openDriveDoctor() }
+                Button("USB / MTP Devices…") { store.openMTPDevices() }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
                 Button("Transfer Queue…") { store.showTransferQueue = true }
                 Divider()
                 Button("Share to iPhone (Companion)…") { store.showCompanionPairing = true }
@@ -129,6 +143,61 @@ struct McFilesMacApp: App {
         }
         store.onRevealInFinder = { url in
             NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+        store.onOpenWithApp = { url in
+            NSWorkspace.shared.open(url)
+        }
+        store.onQuickLookToggle = { urls in
+            QuickLookCoordinator.shared.toggle(urls: urls)
+        }
+        store.nativeDetailsRenderer = { slot, explorerStore in
+            let pane = explorerStore.pane(for: slot)
+            let items = explorerStore.filteredItems(for: pane)
+            return AnyView(
+                NativeExplorerTableView(
+                    items: items,
+                    selectedIDs: pane.selectedIDs,
+                    sortDescriptor: pane.sortDescriptor,
+                    onSelectionChange: { ids in
+                        explorerStore.focusedPaneSlot = slot
+                        explorerStore.setSelection(ids, in: slot)
+                    },
+                    onOpen: { item in
+                        explorerStore.focusedPaneSlot = slot
+                        explorerStore.openItem(item, in: slot)
+                    },
+                    onSortChange: { field, direction in
+                        explorerStore.setSort(field: field, direction: direction, in: slot)
+                    },
+                    onCut: { item in
+                        explorerStore.setSelection([item.id], in: slot)
+                        explorerStore.cutSelected()
+                    },
+                    onCopy: { item in
+                        explorerStore.setSelection([item.id], in: slot)
+                        explorerStore.copySelected()
+                    },
+                    onDuplicate: { item in
+                        explorerStore.setSelection([item.id], in: slot)
+                        explorerStore.duplicateSelected()
+                    },
+                    onCopyPath: { item in
+                        explorerStore.setSelection([item.id], in: slot)
+                        explorerStore.copyPathOfSelected()
+                    },
+                    onProperties: { item in
+                        explorerStore.setSelection([item.id], in: slot)
+                        explorerStore.showProperties = true
+                    },
+                    onTrash: { item in
+                        explorerStore.setSelection([item.id], in: slot)
+                        explorerStore.moveSelectedToTrash()
+                    },
+                    onDropURLs: { urls, targetDir in
+                        explorerStore.handleDrop(urls: urls, to: targetDir ?? pane.currentURL)
+                    }
+                )
+            )
         }
         store.onEjectVolume = { volume in
             diskMonitor.eject(volume: volume) { result in

@@ -140,6 +140,15 @@ public struct CommandToolbarView: View {
             ) {
                 store.moveSelectedToTrash()
             }
+
+            commandButton(
+                title: "Undo",
+                systemImage: "arrow.uturn.backward",
+                help: store.backend.nextUndoDescription.map { "Undo \($0) (⌘Z)" } ?? "Undo (⌘Z)",
+                disabled: !store.backend.canUndo
+            ) {
+                store.undoLastOperation()
+            }
         }
     }
 
@@ -170,6 +179,23 @@ public struct CommandToolbarView: View {
                 Label("Descending", systemImage: currentSort.direction == .descending ? "checkmark" : "arrow.down")
             }
             Divider()
+            Menu {
+                ForEach(FileGroupingMode.allCases) { mode in
+                    Button {
+                        store.groupingMode = mode
+                    } label: {
+                        HStack {
+                            Label(mode.displayName, systemImage: mode.symbolName)
+                            if store.groupingMode == mode {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label("Group by", systemImage: "rectangle.3.group")
+            }
+            Divider()
             Toggle("Folders First", isOn: $store.foldersFirst)
         } label: {
             Label("Sort", systemImage: "arrow.up.arrow.down")
@@ -196,6 +222,7 @@ public struct CommandToolbarView: View {
             }
             Divider()
             Toggle("Compact Row Density", isOn: $store.isCompactRowDensity)
+            Toggle("Show File Name Extensions", isOn: $store.showFileExtensions)
             Toggle("Show Hidden Files", isOn: $store.showHiddenFiles)
             Divider()
             Toggle("Preview Pane", isOn: $store.showPreviewPane)
@@ -302,6 +329,13 @@ public struct CommandToolbarView: View {
                 Label("Compress to ZIP", systemImage: "archivebox")
             }
             .disabled(store.selectedItems.isEmpty)
+            if store.selectedItems.first?.fileExtension == "zip" {
+                Button {
+                    store.extractSelectedArchive()
+                } label: {
+                    Label("Extract ZIP Here…", systemImage: "archivebox.fill")
+                }
+            }
             Divider()
             Button {
                 store.showDuplicateFinder = true
@@ -312,6 +346,11 @@ public struct CommandToolbarView: View {
                 store.showStorageUsage = true
             } label: {
                 Label("Storage Usage…", systemImage: "chart.pie")
+            }
+            Button {
+                store.openMTPDevices()
+            } label: {
+                Label("USB / MTP Devices…", systemImage: "cable.connector")
             }
             Divider()
             Button {
@@ -337,6 +376,11 @@ public struct CommandToolbarView: View {
                 }
             }
             Divider()
+            Button {
+                store.showShortcutEditor = true
+            } label: {
+                Label("Customize Shortcuts…", systemImage: "keyboard")
+            }
             Button {
                 store.showSettings = true
             } label: {
@@ -407,6 +451,7 @@ public struct CommandToolbarView: View {
         case .list: return "List"
         case .compact: return "Compact"
         case .columns: return "Columns"
+        case .gallery: return "Gallery"
         }
     }
 
@@ -417,6 +462,7 @@ public struct CommandToolbarView: View {
         case .list: return "list.bullet"
         case .compact: return "list.dash"
         case .columns: return "rectangle.split.3x1"
+        case .gallery: return "photo.on.rectangle.angled"
         }
     }
 

@@ -3,6 +3,8 @@
 import Foundation
 import McFilesCore
 import McFilesDiagnostics
+import McFilesFileSystem
+import McFilesMTP
 import McFilesRemote
 import McFilesTransfers
 import Observation
@@ -339,6 +341,7 @@ public final class ExplorerStore {
     private enum DefaultsKey {
         static let bookmarks = "io.mcfiles.bookmarks"
         static let showHiddenFiles = "io.mcfiles.showHiddenFiles"
+        static let showFileExtensions = "io.mcfiles.showFileExtensions"
         static let showPreviewPane = "io.mcfiles.showPreviewPane"
         static let viewMode = "io.mcfiles.viewMode"
         static let keybindingPreset = "io.mcfiles.keybindingPreset"
@@ -350,7 +353,15 @@ public final class ExplorerStore {
         static let landingScreenMode = "io.mcfiles.landingScreenMode"
         static let lastVisitedPath = "io.mcfiles.lastVisitedPath"
         static let compactRowDensity = "io.mcfiles.compactRowDensity"
+        static let groupingMode = "io.mcfiles.groupingMode"
+        static let savedSearches = "io.mcfiles.savedSearches"
     }
+
+    // MARK: - Backend Coordinators (34/34 Services Wired)
+    public let backend: ExplorerBackendCoordinator
+    public let hardwareDiagnostics: HardwareDiagnosticsCoordinator
+    public let companion: CompanionCoordinator
+    public let shortcutStore: CustomShortcutStore
 
     // MARK: - Tabs & Panes
     public var tabs: [PaneState]
@@ -368,26 +379,42 @@ public final class ExplorerStore {
     public var showHiddenFiles: Bool {
         didSet {
             UserDefaults.standard.set(showHiddenFiles, forKey: DefaultsKey.showHiddenFiles)
+            syncAppPreferences()
             refreshAllVisiblePanes()
+        }
+    }
+    public var showFileExtensions: Bool {
+        didSet {
+            UserDefaults.standard.set(showFileExtensions, forKey: DefaultsKey.showFileExtensions)
         }
     }
     public var showPreviewPane: Bool {
         didSet { UserDefaults.standard.set(showPreviewPane, forKey: DefaultsKey.showPreviewPane) }
     }
     public var viewMode: FileViewMode {
-        didSet { UserDefaults.standard.set(viewMode.rawValue, forKey: DefaultsKey.viewMode) }
+        didSet {
+            UserDefaults.standard.set(viewMode.rawValue, forKey: DefaultsKey.viewMode)
+            syncAppPreferences()
+        }
     }
     public var keybindingPreset: KeybindingPreset {
-        didSet { UserDefaults.standard.set(keybindingPreset.rawValue, forKey: DefaultsKey.keybindingPreset) }
+        didSet {
+            UserDefaults.standard.set(keybindingPreset.rawValue, forKey: DefaultsKey.keybindingPreset)
+            syncAppPreferences()
+        }
     }
     public var foldersFirst: Bool {
         didSet {
             UserDefaults.standard.set(foldersFirst, forKey: DefaultsKey.foldersFirst)
             applyGlobalFoldersFirst(foldersFirst)
+            syncAppPreferences()
         }
     }
     public var skipMacMetadataOnWindowsDrives: Bool {
-        didSet { UserDefaults.standard.set(skipMacMetadataOnWindowsDrives, forKey: DefaultsKey.skipMacMetadata) }
+        didSet {
+            UserDefaults.standard.set(skipMacMetadataOnWindowsDrives, forKey: DefaultsKey.skipMacMetadata)
+            syncAppPreferences()
+        }
     }
     public var appearanceMode: AppearanceMode {
         didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: DefaultsKey.appearanceMode) }
@@ -401,9 +428,16 @@ public final class ExplorerStore {
     public var isCompactRowDensity: Bool {
         didSet { UserDefaults.standard.set(isCompactRowDensity, forKey: DefaultsKey.compactRowDensity) }
     }
+    public var groupingMode: FileGroupingMode {
+        didSet { UserDefaults.standard.set(groupingMode.rawValue, forKey: DefaultsKey.groupingMode) }
+    }
 
     public var accentColor: Color {
         Color(mcHex: accentThemeHex)
+    }
+
+    public var resolvedFileFlowPalette: FileFlowPalette {
+        backend.resolvedPalette(for: accentThemeHex, isDark: appearanceMode == .dark)
     }
 
     // MARK: - Home Dashboard, Search & Tags
@@ -419,6 +453,8 @@ public final class ExplorerStore {
     public var searchResults: [SearchResultEntry] = []
     public var isSearching: Bool = false
     public var activeTagFilter: String?
+    public var savedSearchPresets: [SavedSearchPreset] = SavedSearchPreset.defaults
+    public var activeSavedSearchPresetID: UUID?
 
     public var cloudServices: [(name: String, url: URL, symbol: String)] = []
 
@@ -445,11 +481,14 @@ public final class ExplorerStore {
     public var showRemoteConnect: Bool = false
     public var showDuplicateFinder: Bool = false
     public var showStorageUsage: Bool = false
+    public var showMTPDevices: Bool = false
+    public var showShortcutEditor: Bool = false
     public var showPermanentDeleteConfirmation: Bool = false
     public var showNewFolderDialog: Bool = false
     public var showNewFileDialog: Bool = false
     public var pendingNewFileExtension: String = "txt"
     public var quickLookURL: URL?
+    public var activeConflictPrompt: ConflictPrompt?
 
     // MARK: - Focus / Action Request Tokens
     public var omnibarEditRequestToken: Int = 0
@@ -461,6 +500,9 @@ public final class ExplorerStore {
     public var onOpenInTerminal: ((URL) -> Void)?
     public var onRevealInFinder: ((URL) -> Void)?
     public var onEjectVolume: ((VolumeInfo) -> Void)?
+    public var onQuickLookToggle: (([URL]) -> Void)?
+    public var onOpenWithApp: ((URL) -> Void)?
+    public var nativeDetailsRenderer: ((PaneSlot, ExplorerStore) -> AnyView)?
 
     // MARK: - Companion Pairing Metadata
     public var companionPairingToken: String = String(UUID().uuidString.prefix(8)).uppercased()
@@ -473,11 +515,13 @@ public final class ExplorerStore {
     private var transferPausedIDs: Set<UUID> = []
     private var transferCancelledIDs: Set<UUID> = []
     private var toastTask: Task<Void, Never>?
+    private var conflictContinuation: CheckedContinuation<ConflictResolutionDecision, Never>?
 
     // MARK: - Initialization
     public init(initialURL: URL? = nil, seedDefaultVolumes: Bool = true) {
         let defaults = UserDefaults.standard
         let resolvedHidden = defaults.object(forKey: DefaultsKey.showHiddenFiles) as? Bool ?? false
+        let resolvedExtensions = defaults.object(forKey: DefaultsKey.showFileExtensions) as? Bool ?? true
         let resolvedPreview = defaults.object(forKey: DefaultsKey.showPreviewPane) as? Bool ?? false
         let resolvedFoldersFirst = defaults.object(forKey: DefaultsKey.foldersFirst) as? Bool ?? true
         let resolvedSkipMeta = defaults.object(forKey: DefaultsKey.skipMacMetadata) as? Bool ?? true
@@ -487,6 +531,7 @@ public final class ExplorerStore {
         let resolvedAccentHex = defaults.string(forKey: DefaultsKey.accentThemeHex) ?? ExplorerTokens.accentLightHex
         let resolvedLanding = LandingScreenMode(rawValue: defaults.string(forKey: DefaultsKey.landingScreenMode) ?? "") ?? .home
         let resolvedCompact = defaults.object(forKey: DefaultsKey.compactRowDensity) as? Bool ?? true
+        let resolvedGrouping = FileGroupingMode(rawValue: defaults.string(forKey: DefaultsKey.groupingMode) ?? "") ?? .none
 
         let defaultHome = ExplorerFormatting.defaultHomeURL().standardizedFileURL
         let lastVisitedURL: URL? = defaults.string(forKey: DefaultsKey.lastVisitedPath).flatMap { path in
@@ -512,7 +557,13 @@ public final class ExplorerStore {
         let firstTab = PaneState(url: startURL, sortDescriptor: sort, isHome: openHomeOnLaunch)
         let secondTab = PaneState(url: startURL, sortDescriptor: sort, isHome: false)
 
+        self.backend = ExplorerBackendCoordinator()
+        self.hardwareDiagnostics = HardwareDiagnosticsCoordinator()
+        self.companion = CompanionCoordinator()
+        self.shortcutStore = CustomShortcutStore()
+
         self.showHiddenFiles = resolvedHidden
+        self.showFileExtensions = resolvedExtensions
         self.showPreviewPane = resolvedPreview
         self.viewMode = resolvedViewMode
         self.keybindingPreset = resolvedPreset
@@ -522,6 +573,7 @@ public final class ExplorerStore {
         self.accentThemeHex = resolvedAccentHex
         self.landingScreenMode = resolvedLanding
         self.isCompactRowDensity = resolvedCompact
+        self.groupingMode = resolvedGrouping
 
         self.tabs = [firstTab]
         self.activeTabIndex = 0
@@ -533,6 +585,7 @@ public final class ExplorerStore {
         if seedDefaultVolumes {
             self.volumes = Self.discoverInitialVolumes()
         }
+        syncAppPreferences()
         loadHomeDashboard()
         if !openHomeOnLaunch {
             loadDirectory(for: .primary)
@@ -909,8 +962,105 @@ public final class ExplorerStore {
     }
 
     public func previewSelected() {
-        if let first = selectedItems.first {
-            quickLookURL = first.url
+        toggleQuickLook()
+    }
+
+    public func toggleQuickLook() {
+        let urls = selectedItems.map(\.url)
+        guard !urls.isEmpty else { return }
+        if let onQuickLookToggle {
+            onQuickLookToggle(urls)
+        } else if let first = urls.first {
+            quickLookURL = first
+        }
+    }
+
+    public func itemDisplayName(for item: FileItem) -> String {
+        if showFileExtensions || item.isDirectoryLike {
+            return item.displayName
+        }
+        let ext = item.fileExtension
+        guard !ext.isEmpty else { return item.displayName }
+        let suffix = ".\(ext)"
+        if item.displayName.lowercased().hasSuffix(suffix.lowercased()) {
+            return String(item.displayName.dropLast(suffix.count))
+        }
+        return item.displayName
+    }
+
+    public func isTrashFolder(_ url: URL) -> Bool {
+        let standardized = url.standardizedFileURL.path
+        let trashPath = ExplorerFormatting.defaultHomeURL().appendingPathComponent(".Trash").standardizedFileURL.path
+        return standardized == trashPath || standardized.hasPrefix(trashPath + "/")
+    }
+
+    public func syncAppPreferences() {
+        var prefs = backend.loadPreferences()
+        prefs.defaultViewMode = viewMode
+        prefs.showHiddenFiles = showHiddenFiles
+        prefs.foldersFirst = foldersFirst
+        prefs.skipMacMetadataOnWindowsDrives = skipMacMetadataOnWindowsDrives
+        prefs.keybindingPreset = keybindingPreset
+        prefs.defaultSort = currentPane.sortDescriptor
+        backend.savePreferences(prefs)
+    }
+
+    public func undoLastOperation() {
+        Task {
+            do {
+                let record = try await backend.undo()
+                refreshAllVisiblePanes()
+                showToast("Undid: \(record.description)")
+            } catch {
+                showToast("Nothing to undo")
+            }
+        }
+    }
+
+    public func redoLastOperation() {
+        Task {
+            do {
+                let record = try await backend.redo()
+                refreshAllVisiblePanes()
+                showToast("Redid: \(record.description)")
+            } catch {
+                showToast("Nothing to redo")
+            }
+        }
+    }
+
+    public func openMTPDevices() {
+        showMTPDevices = true
+        Task {
+            await hardwareDiagnostics.checkHelperAvailability()
+            await hardwareDiagnostics.refreshAllMTPAndADB()
+            _ = await hardwareDiagnostics.scanMTPConflicts()
+        }
+    }
+
+    public func resolveConflict(_ decision: ConflictResolutionDecision) {
+        activeConflictPrompt = nil
+        conflictContinuation?.resume(returning: decision)
+        conflictContinuation = nil
+    }
+
+    private func promptConflict(
+        source: URL,
+        destination: URL,
+        remainingCount: Int
+    ) async -> ConflictResolutionDecision {
+        let srcItem = try? await backend.stat(at: source)
+        let dstItem = try? await backend.stat(at: destination)
+        let prompt = ConflictPrompt(
+            source: srcItem.map(ConflictItemMetadata.init(fileItem:))
+                ?? ConflictItemMetadata(url: source, name: source.lastPathComponent, sizeBytes: 0, modifiedAt: nil, isDirectory: false),
+            destination: dstItem.map(ConflictItemMetadata.init(fileItem:))
+                ?? ConflictItemMetadata(url: destination, name: destination.lastPathComponent, sizeBytes: 0, modifiedAt: nil, isDirectory: false),
+            remainingCount: remainingCount
+        )
+        activeConflictPrompt = prompt
+        return await withCheckedContinuation { continuation in
+            conflictContinuation = continuation
         }
     }
 
@@ -991,20 +1141,21 @@ public final class ExplorerStore {
         }
 
         let task = Task { [weak self] in
-            let result: Result<[FileItem], Error> = await Task.detached(priority: .userInitiated) {
-                Self.enumerateLocalDirectory(at: directoryURL, includeHidden: includeHidden)
-            }.value
-
-            guard !Task.isCancelled, let self else { return }
-            self.updatePane(id: paneID) { pane in
-                pane.isLoading = false
-                switch result {
-                case .success(let items):
+            guard let self else { return }
+            do {
+                let items = try await self.backend.loadDirectory(at: directoryURL, includeHidden: includeHidden)
+                guard !Task.isCancelled else { return }
+                self.updatePane(id: paneID) { pane in
+                    pane.isLoading = false
                     pane.items = items
                     let validIDs = Set(items.map(\.id))
                     pane.selectedIDs.formIntersection(validIDs)
                     pane.errorMessage = nil
-                case .failure(let error):
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.updatePane(id: paneID) { pane in
+                    pane.isLoading = false
                     pane.items = []
                     pane.errorMessage = error.localizedDescription
                 }
@@ -1130,9 +1281,8 @@ public final class ExplorerStore {
 
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
-                    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
-                }.value
+                try await backend.createDirectory(at: target)
+                await backend.recordUndo(UndoRecord(kind: .createDirectory, destinationURL: target))
                 refreshAllVisiblePanes()
                 setSelection([target])
                 showToast("Created folder \"\(target.lastPathComponent)\"")
@@ -1152,9 +1302,8 @@ public final class ExplorerStore {
 
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
-                    try contents.write(to: target, options: .atomic)
-                }.value
+                try await backend.createFile(at: target, contents: contents)
+                await backend.recordUndo(UndoRecord(kind: .createFile, destinationURL: target))
                 refreshAllVisiblePanes()
                 setSelection([target])
                 showToast("Created \"\(target.lastPathComponent)\"")
@@ -1167,17 +1316,17 @@ public final class ExplorerStore {
     public func rename(item: FileItem, to rawNewName: String) {
         let trimmed = rawNewName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != item.name else { return }
-        let destination = item.url.deletingLastPathComponent().appendingPathComponent(trimmed)
+        let sanitizeForWindows = activeVolume?.filesystemType.prefersMetadataHygiene ?? false
+        let finalName = sanitizeForWindows ? WindowsFilenameSanitizer.sanitize(trimmed) : trimmed
         let source = item.url
 
         Task {
             do {
-                try await Task.detached(priority: .userInitiated) {
-                    try FileManager.default.moveItem(at: source, to: destination)
-                }.value
+                let destination = try await backend.rename(at: source, to: finalName)
+                await backend.recordUndo(UndoRecord(kind: .rename, sourceURL: source, destinationURL: destination))
                 refreshAllVisiblePanes()
                 setSelection([destination.standardizedFileURL])
-                showToast("Renamed to \"\(trimmed)\"")
+                showToast("Renamed to \"\(finalName)\"")
             } catch {
                 showToast("Rename failed: \(error.localizedDescription)")
             }
@@ -1189,27 +1338,22 @@ public final class ExplorerStore {
         guard !filtered.isEmpty else { return }
 
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (Int, String?) in
-                let fm = FileManager.default
-                var count = 0
-                var lastError: String?
-                for pair in filtered {
-                    let target = pair.source.deletingLastPathComponent().appendingPathComponent(pair.newName)
-                    do {
-                        try fm.moveItem(at: pair.source, to: target)
-                        count += 1
-                    } catch {
-                        lastError = error.localizedDescription
-                    }
+            var count = 0
+            var lastError: String?
+            for pair in filtered {
+                do {
+                    let dest = try await backend.rename(at: pair.source, to: pair.newName)
+                    await backend.recordUndo(UndoRecord(kind: .rename, sourceURL: pair.source, destinationURL: dest))
+                    count += 1
+                } catch {
+                    lastError = error.localizedDescription
                 }
-                return (count, lastError)
-            }.value
-
+            }
             refreshAllVisiblePanes()
-            if let err = result.1 {
-                showToast("Renamed \(result.0)/\(filtered.count) items (error: \(err))")
+            if let err = lastError {
+                showToast("Renamed \(count)/\(filtered.count) items (error: \(err))")
             } else {
-                showToast("Renamed \(result.0) item\(result.0 == 1 ? "" : "s")")
+                showToast("Renamed \(count) item\(count == 1 ? "" : "s")")
             }
         }
     }
@@ -1324,125 +1468,108 @@ public final class ExplorerStore {
             clipboardIsCut = false
         }
 
-        let jobID = UUID()
-        let totalBytes = sources.reduce(Int64(0)) { acc, url in
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            return acc + Int64(size)
-        }
         let op: TransferOperation = isCut ? .move : .copy
-        let title = sources.count == 1
-            ? "\(isCut ? "Moving" : "Copying") \(sources[0].lastPathComponent)"
-            : "\(isCut ? "Moving" : "Copying") \(sources.count) items"
-
-        let initialSnapshot = TransferJobSnapshot(
-            id: jobID,
-            operation: op,
-            title: title,
-            state: .running,
-            bytesCompleted: 0,
-            bytesTotal: max(totalBytes, 1),
-            itemsCompleted: 0,
-            itemsTotal: sources.count,
-            speedBytesPerSecond: 0,
-            skipMacMetadata: skipMeta
-        )
         let sourceLabel = sources.first.map { PaneState.displayTitle(for: $0.deletingLastPathComponent()) } ?? "Source"
         let destLabel = activeVolume?.name ?? PaneState.displayTitle(for: destinationDir)
-        transferHUDInfoByID[jobID] = TransferHUDInfo(
-            sourceLabel: sourceLabel,
-            destinationLabel: destLabel,
-            speedSamples: [],
-            estimatedSecondsRemaining: nil
-        )
-        isTransferHUDDismissed = false
-        transferJobs.insert(initialSnapshot, at: 0)
 
         Task {
-            var completedItems = 0
-            var completedBytes: Int64 = 0
-            var firstError: String?
+            // 1. Check destination conflicts interactively via ConflictResolutionSheet.
+            var resolvedResolution: ConflictResolution = .keepBoth
+            var applyAllDecision: ConflictResolution?
+            var filteredSources: [URL] = []
 
-            for src in sources {
-                if transferCancelledIDs.contains(jobID) {
-                    updateTransfer(id: jobID, state: .cancelled, bytesCompleted: completedBytes, itemsCompleted: completedItems)
-                    return
-                }
-                while transferPausedIDs.contains(jobID) && !transferCancelledIDs.contains(jobID) {
-                    try? await Task.sleep(for: .milliseconds(150))
-                }
+            for (idx, src) in sources.enumerated() {
                 if skipMeta && WindowsFilenameSanitizer.isMacMetadataFile(named: src.lastPathComponent) {
-                    completedItems += 1
                     continue
                 }
-
-                let preferredName = (activeVolume?.filesystemType.prefersMetadataHygiene ?? false)
-                    ? WindowsFilenameSanitizer.sanitize(src.lastPathComponent)
-                    : src.lastPathComponent
-                let dest = Self.uniqueDestinationURL(in: destinationDir, preferredName: preferredName)
-                let itemSize = Int64((try? src.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-                let start = ContinuousClock.now
-
-                let opError: String? = await Task.detached(priority: .userInitiated) {
-                    do {
-                        let fm = FileManager.default
-                        if isCut {
-                            try fm.moveItem(at: src, to: dest)
-                        } else {
-                            try fm.copyItem(at: src, to: dest)
+                let candidateDest = destinationDir.appendingPathComponent(src.lastPathComponent)
+                if FileManager.default.fileExists(atPath: candidateDest.path) {
+                    if let applyAllDecision {
+                        resolvedResolution = applyAllDecision
+                        if applyAllDecision != .skip {
+                            filteredSources.append(src)
                         }
-                        return nil
-                    } catch {
-                        return error.localizedDescription
+                        continue
                     }
-                }.value
-
-                if let opError {
-                    firstError = opError
+                    let decision = await promptConflict(
+                        source: src,
+                        destination: candidateDest,
+                        remainingCount: max(0, sources.count - idx - 1)
+                    )
+                    guard let res = decision.resolution else {
+                        showToast("Transfer cancelled")
+                        return
+                    }
+                    if decision.applyToAll {
+                        applyAllDecision = res
+                    }
+                    resolvedResolution = res
+                    if res != .skip {
+                        filteredSources.append(src)
+                    }
                 } else {
-                    completedItems += 1
-                    completedBytes += max(itemSize, 0)
+                    filteredSources.append(src)
                 }
-
-                let duration = start.duration(to: .now)
-                let elapsed = max(0.05, Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18)
-                let speed = Double(itemSize) / elapsed
-                var hud = transferHUDInfoByID[jobID] ?? TransferHUDInfo(sourceLabel: sourceLabel, destinationLabel: destLabel)
-                hud.speedSamples.append(speed)
-                if hud.speedSamples.count > 28 {
-                    hud.speedSamples.removeFirst(hud.speedSamples.count - 28)
-                }
-                let remaining = max(0, totalBytes - completedBytes)
-                hud.estimatedSecondsRemaining = speed > 0 ? Double(remaining) / speed : nil
-                transferHUDInfoByID[jobID] = hud
-
-                updateTransfer(
-                    id: jobID,
-                    state: .running,
-                    bytesCompleted: completedBytes,
-                    itemsCompleted: completedItems,
-                    speed: speed
-                )
             }
 
-            if let firstError {
-                updateTransfer(
-                    id: jobID,
-                    state: .failed,
-                    bytesCompleted: completedBytes,
-                    itemsCompleted: completedItems,
-                    errorMessage: firstError
-                )
-                showToast("Transfer finished with error: \(firstError)")
-            } else {
-                updateTransfer(
-                    id: jobID,
-                    state: .completed,
-                    bytesCompleted: max(totalBytes, completedBytes),
-                    itemsCompleted: completedItems
-                )
-                showToast("\(isCut ? "Moved" : "Copied") \(completedItems) item\(completedItems == 1 ? "" : "s")")
+            guard !filteredSources.isEmpty else {
+                showToast("No items to transfer")
+                return
             }
-            refreshAllVisiblePanes()
+
+            let options = TransferOptions(
+                conflictResolution: resolvedResolution,
+                skipMacMetadata: skipMeta,
+                verifyChecksum: activeVolume?.filesystemType.prefersMetadataHygiene ?? false
+            )
+
+            do {
+                let jobID = try await backend.enqueueTransfer(
+                    operation: op,
+                    sources: filteredSources,
+                    to: destinationDir,
+                    options: options
+                ) { [weak self] snapshot in
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        if let idx = self.transferJobs.firstIndex(where: { $0.id == snapshot.id }) {
+                            self.transferJobs[idx] = snapshot
+                        } else {
+                            self.transferJobs.insert(snapshot, at: 0)
+                        }
+                        var hud = self.transferHUDInfoByID[snapshot.id] ?? TransferHUDInfo(
+                            sourceLabel: sourceLabel,
+                            destinationLabel: destLabel
+                        )
+                        if snapshot.speedBytesPerSecond > 0 {
+                            hud.speedSamples.append(snapshot.speedBytesPerSecond)
+                            if hud.speedSamples.count > 28 {
+                                hud.speedSamples.removeFirst(hud.speedSamples.count - 28)
+                            }
+                            let remaining = max(0, snapshot.bytesTotal - snapshot.bytesCompleted)
+                            hud.estimatedSecondsRemaining = Double(remaining) / snapshot.speedBytesPerSecond
+                        }
+                        self.transferHUDInfoByID[snapshot.id] = hud
+                    }
+                }
+
+                isTransferHUDDismissed = false
+                let result = try await backend.waitForTransfer(id: jobID)
+                for destURL in result.finalURLs {
+                    await backend.recordUndo(
+                        UndoRecord(
+                            kind: isCut ? .move : .copy,
+                            sourceURL: filteredSources.first,
+                            destinationURL: destURL
+                        )
+                    )
+                }
+                showToast("\(isCut ? "Moved" : "Copied") \(result.itemsCompleted) item\(result.itemsCompleted == 1 ? "" : "s")")
+                refreshAllVisiblePanes()
+            } catch {
+                showToast("Transfer failed: \(error.localizedDescription)")
+                refreshAllVisiblePanes()
+            }
         }
     }
 
@@ -1451,33 +1578,24 @@ public final class ExplorerStore {
         guard !targets.isEmpty else { return }
 
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (Int, String?) in
-                let fm = FileManager.default
-                var trashed = 0
-                var lastErr: String?
-                for url in targets {
-                    do {
-                        #if os(macOS)
-                        try fm.trashItem(at: url, resultingItemURL: nil)
-                        #else
-                        try fm.removeItem(at: url)
-                        #endif
-                        trashed += 1
-                    } catch {
-                        lastErr = error.localizedDescription
-                    }
+            var trashed = 0
+            var lastErr: String?
+            for url in targets {
+                do {
+                    try await backend.remove(at: url, moveToTrash: true)
+                    trashed += 1
+                } catch {
+                    lastErr = error.localizedDescription
                 }
-                return (trashed, lastErr)
-            }.value
-
+            }
             refreshAllVisiblePanes()
-            if let err = result.1 {
+            if let err = lastErr {
                 showToast("Trash error: \(err)")
             } else {
                 #if os(macOS)
-                showToast("Moved \(result.0) item\(result.0 == 1 ? "" : "s") to Trash")
+                showToast("Moved \(trashed) item\(trashed == 1 ? "" : "s") to Trash")
                 #else
-                showToast("Deleted \(result.0) item\(result.0 == 1 ? "" : "s")")
+                showToast("Deleted \(trashed) item\(trashed == 1 ? "" : "s")")
                 #endif
             }
         }
@@ -1488,26 +1606,21 @@ public final class ExplorerStore {
         guard !targets.isEmpty else { return }
 
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (Int, String?) in
-                let fm = FileManager.default
-                var removed = 0
-                var lastErr: String?
-                for url in targets {
-                    do {
-                        try fm.removeItem(at: url)
-                        removed += 1
-                    } catch {
-                        lastErr = error.localizedDescription
-                    }
+            var removed = 0
+            var lastErr: String?
+            for url in targets {
+                do {
+                    try await backend.remove(at: url, moveToTrash: false)
+                    removed += 1
+                } catch {
+                    lastErr = error.localizedDescription
                 }
-                return (removed, lastErr)
-            }.value
-
+            }
             refreshAllVisiblePanes()
-            if let err = result.1 {
+            if let err = lastErr {
                 showToast("Delete error: \(err)")
             } else {
-                showToast("Permanently deleted \(result.0) item\(result.0 == 1 ? "" : "s")")
+                showToast("Permanently deleted \(removed) item\(removed == 1 ? "" : "s")")
             }
         }
     }
@@ -1531,29 +1644,17 @@ public final class ExplorerStore {
     // MARK: - Transfer Queue Actions
     public func pauseTransfer(id: UUID) {
         transferPausedIDs.insert(id)
-        if let idx = transferJobs.firstIndex(where: { $0.id == id }) {
-            let old = transferJobs[idx]
-            transferJobs[idx] = TransferJobSnapshot(
-                id: old.id, operation: old.operation, title: old.title, state: .paused,
-                bytesCompleted: old.bytesCompleted, bytesTotal: old.bytesTotal,
-                itemsCompleted: old.itemsCompleted, itemsTotal: old.itemsTotal,
-                speedBytesPerSecond: 0, skipMacMetadata: old.skipMacMetadata,
-                verifyChecksum: old.verifyChecksum, errorMessage: old.errorMessage
-            )
+        updateTransfer(id: id, state: .paused, speed: 0)
+        Task {
+            await backend.pauseTransfer(id: id)
         }
     }
 
     public func resumeTransfer(id: UUID) {
         transferPausedIDs.remove(id)
-        if let idx = transferJobs.firstIndex(where: { $0.id == id }) {
-            let old = transferJobs[idx]
-            transferJobs[idx] = TransferJobSnapshot(
-                id: old.id, operation: old.operation, title: old.title, state: .running,
-                bytesCompleted: old.bytesCompleted, bytesTotal: old.bytesTotal,
-                itemsCompleted: old.itemsCompleted, itemsTotal: old.itemsTotal,
-                speedBytesPerSecond: old.speedBytesPerSecond, skipMacMetadata: old.skipMacMetadata,
-                verifyChecksum: old.verifyChecksum, errorMessage: old.errorMessage
-            )
+        updateTransfer(id: id, state: .running)
+        Task {
+            await backend.resumeTransfer(id: id)
         }
     }
 
@@ -1561,6 +1662,9 @@ public final class ExplorerStore {
         transferCancelledIDs.insert(id)
         transferPausedIDs.remove(id)
         updateTransfer(id: id, state: .cancelled)
+        Task {
+            await backend.cancelTransfer(id: id)
+        }
     }
 
     public func clearFinishedTransfers() {
@@ -1772,16 +1876,42 @@ public final class ExplorerStore {
         isSearching = true
         let rootURL = currentPane.isHome ? ExplorerFormatting.defaultHomeURL() : currentURL
         let includeHidden = showHiddenFiles
+        let queryObj = SearchQuery(text: trimmed, includeHidden: includeHidden)
 
         searchTask?.cancel()
         searchTask = Task { [weak self] in
-            let hits = await Task.detached(priority: .userInitiated) {
-                Self.runRecursiveSearch(query: trimmed, rootURL: rootURL, includeHidden: includeHidden)
-            }.value
-            guard !Task.isCancelled, let self else { return }
-            self.searchResults = hits
-            self.isSearching = false
+            guard let self else { return }
+            do {
+                let rawHits = try await self.backend.search(in: rootURL, query: queryObj, maxResults: 250)
+                guard !Task.isCancelled else { return }
+                let rootPath = rootURL.standardizedFileURL.path
+                let mapped = rawHits.map { hit -> SearchResultEntry in
+                    let parentPath = hit.item.url.deletingLastPathComponent().standardizedFileURL.path
+                    let relativeParent: String
+                    if parentPath == rootPath {
+                        relativeParent = PaneState.displayTitle(for: rootURL)
+                    } else if parentPath.hasPrefix(rootPath + "/") {
+                        let sub = String(parentPath.dropFirst(rootPath.count + 1))
+                        relativeParent = sub.replacingOccurrences(of: "/", with: " › ")
+                    } else {
+                        relativeParent = hit.item.url.deletingLastPathComponent().lastPathComponent
+                    }
+                    return SearchResultEntry(item: hit.item, locationBreadcrumb: relativeParent, score: hit.score)
+                }
+                self.searchResults = mapped
+                self.isSearching = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.searchResults = []
+                self.isSearching = false
+            }
         }
+    }
+
+    public func applySavedSearchPreset(_ preset: SavedSearchPreset) {
+        activeSavedSearchPresetID = preset.id
+        searchQuery = preset.query.text
+        performSearch(preset.query.text.isEmpty ? "*" : preset.query.text)
     }
 
     public func clearSearch() {
@@ -1793,104 +1923,10 @@ public final class ExplorerStore {
         searchTypeFilter = .all
         searchDateFilter = .anyTime
         searchSizeFilter = .any
+        activeSavedSearchPresetID = nil
     }
 
-    private nonisolated static func runRecursiveSearch(
-        query: String,
-        rootURL: URL,
-        includeHidden: Bool
-    ) -> [SearchResultEntry] {
-        let fm = FileManager.default
-        let lowerQuery = query.lowercased()
-        let keys: [URLResourceKey] = [
-            .nameKey,
-            .localizedNameKey,
-            .isDirectoryKey,
-            .isSymbolicLinkKey,
-            .isPackageKey,
-            .isHiddenKey,
-            .isWritableKey,
-            .fileSizeKey,
-            .creationDateKey,
-            .contentModificationDateKey,
-            .localizedTypeDescriptionKey,
-            .tagNamesKey
-        ]
-        let options: FileManager.DirectoryEnumerationOptions = includeHidden ? [] : [.skipsHiddenFiles]
-        guard let enumerator = fm.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: keys,
-            options: options,
-            errorHandler: { _, _ in true }
-        ) else {
-            return []
-        }
-
-        var results: [SearchResultEntry] = []
-        var visited = 0
-        let rootPath = rootURL.standardizedFileURL.path
-
-        while let url = enumerator.nextObject() as? URL {
-            if Task.isCancelled { break }
-            visited += 1
-            if visited > 3_500 || results.count >= 250 { break }
-
-            let name = url.lastPathComponent
-            let lowerName = name.lowercased()
-            if !lowerName.contains(lowerQuery) {
-                continue
-            }
-
-            let values = try? url.resourceValues(forKeys: Set(keys))
-            let isDir = values?.isDirectory ?? false
-            let isSymlink = values?.isSymbolicLink ?? false
-            let isPackage = values?.isPackage ?? false
-            let kind: FileKind = isSymlink ? .symlink : (isPackage ? .package : (isDir ? .directory : .file))
-            let size = kind == .directory ? Int64(0) : max(0, Int64(values?.fileSize ?? 0))
-            let item = FileItem(
-                url: url.standardizedFileURL,
-                name: values?.name ?? name,
-                displayName: values?.localizedName ?? name,
-                kind: kind,
-                sizeBytes: size,
-                allocatedSizeBytes: size,
-                createdAt: values?.creationDate,
-                modifiedAt: values?.contentModificationDate,
-                typeDescription: values?.localizedTypeDescription ?? (kind == .directory ? "Folder" : "File"),
-                isHidden: (values?.isHidden ?? false) || name.hasPrefix("."),
-                isReadOnly: !(values?.isWritable ?? true),
-                isWritable: values?.isWritable ?? true,
-                tags: values?.tagNames ?? []
-            )
-
-            let parentPath = url.deletingLastPathComponent().standardizedFileURL.path
-            let relativeParent: String
-            if parentPath == rootPath {
-                relativeParent = PaneState.displayTitle(for: rootURL)
-            } else if parentPath.hasPrefix(rootPath + "/") {
-                let sub = String(parentPath.dropFirst(rootPath.count + 1))
-                relativeParent = sub.replacingOccurrences(of: "/", with: " › ")
-            } else {
-                relativeParent = url.deletingLastPathComponent().lastPathComponent
-            }
-
-            var score = 10
-            if lowerName == lowerQuery { score += 80 }
-            else if lowerName.hasPrefix(lowerQuery) { score += 45 }
-            if item.isDirectoryLike { score += 15 }
-            if let modified = item.modifiedAt, modified > Date().addingTimeInterval(-7 * 86_400) { score += 12 }
-
-            results.append(SearchResultEntry(item: item, locationBreadcrumb: relativeParent, score: score))
-        }
-
-        results.sort { lhs, rhs in
-            if lhs.score != rhs.score { return lhs.score > rhs.score }
-            return (lhs.item.modifiedAt ?? .distantPast) > (rhs.item.modifiedAt ?? .distantPast)
-        }
-        return results
-    }
-
-    // MARK: - Tags, Share & Compress
+    // MARK: - Tags, Share & Archive (Zip-Slip Guarded)
     public func filterByTag(_ tagName: String?) {
         if activeTagFilter == tagName {
             activeTagFilter = nil
@@ -1947,35 +1983,35 @@ public final class ExplorerStore {
     public func compressSelectedToZip() {
         let targets = selectedItems.map(\.url)
         guard let first = targets.first else { return }
-        #if os(macOS)
         let parent = first.deletingLastPathComponent()
         let baseName = targets.count == 1
             ? first.deletingPathExtension().lastPathComponent
             : "Archive"
         let zipURL = Self.uniqueDestinationURL(in: parent, preferredName: "\(baseName).zip")
         Task {
-            let err: String? = await Task.detached(priority: .userInitiated) {
-                let proc = Process()
-                proc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                proc.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", first.path, zipURL.path]
-                do {
-                    try proc.run()
-                    proc.waitUntilExit()
-                    return proc.terminationStatus == 0 ? nil : "ditto exited with status \(proc.terminationStatus)"
-                } catch {
-                    return error.localizedDescription
-                }
-            }.value
-            refreshAllVisiblePanes()
-            if let err {
-                showToast("Compress failed: \(err)")
-            } else {
+            do {
+                try await backend.compressToZip(sources: targets, destination: zipURL)
+                refreshAllVisiblePanes()
                 showToast("Created \"\(zipURL.lastPathComponent)\"")
+            } catch {
+                showToast("Compress failed: \(error.localizedDescription)")
             }
         }
-        #else
-        showToast("ZIP compression is available on macOS")
-        #endif
+    }
+
+    public func extractSelectedArchive() {
+        guard let first = selectedItems.first, first.fileExtension == "zip" else { return }
+        let destName = first.url.deletingPathExtension().lastPathComponent
+        let destDir = Self.uniqueDestinationURL(in: first.url.deletingLastPathComponent(), preferredName: destName)
+        Task {
+            do {
+                try await backend.extractArchive(at: first.url, to: destDir)
+                refreshAllVisiblePanes()
+                showToast("Extracted to \"\(destDir.lastPathComponent)\"")
+            } catch {
+                showToast("Extract failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     private static func discoverCloudServices() -> [(name: String, url: URL, symbol: String)] {

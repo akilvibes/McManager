@@ -145,3 +145,21 @@
 - **Key finding:** Only **4/34** backend services are wired into the UI (`DuplicateFinderService`, `StorageUsageAnalyzer`, `FileSorter`, `WindowsFilenameSanitizer`). **30/34** built backend services sit disconnected; `ExplorerStore` still uses 21 direct `FileManager.default` calls, and `NativeExplorerTableView` is unmounted.
 - Also cataloged **15 missing/partial feature-level items** (Conflict Resolution sheet, ZIP Extract UI w/ zip-slip guard, per-command Shortcut Recorder, real SMB/SFTP/WebDAV network clients, Trash Restore, Grouping, Empty Folder Finder, Gallery/thumbnail slider, Saved Searches, macOS `QLPreviewPanel`, real `CIQRCodeGenerator` QR code, Git badges, localization `.xcstrings`, helper packaging, real-hardware QA).
 - Published prioritized 6-sprint plan in [`docs/GAP_AUDIT_AND_PLAN.md`](GAP_AUDIT_AND_PLAN.md): **S1** (Green macOS CI compile) → **S2** (Core actor wiring) → **S3** (Drive Doctor / NTFS / MTP wiring) → **S4** (Companion PWA / QR / Remote wiring) → **S5** (Power UX gaps + `NSTableView` + Shortcut editor) → **S6** (\$0 Release `.zip` + real-hardware QA).
+
+---
+
+### Entry 014 — Windows Explorer Parity Audit, Phase A Specialists & Phase B Full Wiring (`84 Swift files, 35,270 lines`)
+- **Date:** 2026-12-31
+- **Coordinators:** Alex (Tech Lead) & Alexandria (PM / Devil's Advocate)
+- **What Changed:**
+  - **Windows File Explorer End-to-End Research:** Synthesized Reddit (`r/mac`, `r/MacOS`, `r/macbookair`, `r/macapps`, `r/Windows11`), Hacker News, Microsoft Support, and YouTube walkthrough summaries into [`docs/WINDOWS_EXPLORER_PARITY_CHECKLIST.md`](WINDOWS_EXPLORER_PARITY_CHECKLIST.md).
+  - **Phase A (4 Parallel Specialists):**
+    - Agent A: `ExplorerBackendCoordinator.swift`, `ConflictResolutionSheet.swift`, `TrashAndGroupViews.swift`
+    - Agent B: `HardwareDiagnosticsCoordinator.swift`, `MTPDevicesSheet.swift`
+    - Agent C: `WebDAVClient.swift`, `SMBAndSFTPAdapters.swift`, `RealQRCodeView.swift`, `CompanionCoordinator.swift`, `Tests/McFilesRemoteTests/WebDAVAndRemoteTests.swift`
+    - Agent D: `QuickLookCoordinator.swift`, `ShortcutEditorView.swift`, `GalleryView.swift`
+  - **Phase B (Single Integrator Pass):**
+    - Wired `ExplorerStore` to `ExplorerBackendCoordinator`, `HardwareDiagnosticsCoordinator`, `CompanionCoordinator`, `CustomShortcutStore`, `TransferEngine`, `UndoJournal`, `ArchiveService` (ZIP compress + zip-slip-guarded extract), `RecursiveSearchEngine`, `BatchRenameEngine`, `ChecksumService`, `CommandRegistry`, `PathAutocomplete`, and `FileFlowPalette`.
+    - Mounted `NativeExplorerTableView` (`NSTableView` + drag/drop) and `QuickLookCoordinator.shared` in `McFilesMacApp.swift`.
+    - Added `FileViewMode.gallery`, `Show File Name Extensions` toggle, `FileGrouper` grouping, `TrashActionBar`, `SavedSearchBar`, unified flat context menu (`Quick Look`, `Extract ZIP Here…`, `Open With Default App…`), and real `CoreImage` QR pairing.
+- **Verification:** `python3 scripts/static-audit.py` → **`84 Swift files, 35,270 lines, 247 public types, 0 collisions, 0 issues`**. *(Real `swift build` / `swift test` awaits manual `workflow_dispatch` on macOS runner.)*
