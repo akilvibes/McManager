@@ -1,6 +1,6 @@
 # McFiles / McManager — Root Cause Analysis (RCA) Log
 
-> **Last Updated:** 2026-12-31 (IST)  
+> **Last Updated:** 2027-01-01 (IST)  
 > Every significant technical blocker, ecosystem trap, or regression gets a concise RCA so the team never repeats the same mistake.
 
 ---
@@ -62,3 +62,11 @@
 - **Root Cause:** Apple SwiftUI, `AppKit`, `UIKit`, `DiskArbitration`, `IOKit`, and `FSKit` SDKs only run on macOS.
 - **Fix / Mitigation:** Flipped `akilvibes/McManager` to **PUBLIC** for free unlimited GitHub Actions `macos-15` runners. Per owner direction, kept `.github/workflows/ci.yml` on **manual `workflow_dispatch`** so CI runs cleanly in batches once code is ready rather than burning runs on every doc commit.
 - **Preventive Action:** Run strict cross-module static reviews before triggering CI; log every CI compile/test result as a new RCA if non-trivial.
+
+## RCA-006: Manual `macos-15` CI Run `#52968926203` Cancelled by Runner Queue Timeout
+- **Date:** 2026-12-31
+- **Severity:** Medium (delayed first real Swift 6 compile)
+- **Symptom:** Both `SwiftLint` and `Build & Test Shared Swift Package` jobs in `workflow_dispatch` Run `#52968926203` stayed `queued` for >11 minutes and were marked `cancelled` without executing.
+- **Root Cause:** Free-tier GitHub Actions `macos-15` runner pool congestion during peak queue hours timed out the job allocation.
+- **Fix / Mitigation:** Added `docs/HANDOFF.md` and `.github/workflows/release-adhoc.yml` (`workflow_dispatch`) so the owner can either run `./scripts/build-macos-adhoc.sh` locally on Mac or re-trigger off-peak on GitHub.
+- **Preventive Action:** Logged as `ERR-CI-003` in `ERROR_CATALOG.md`; never treat a queued-timeout cancellation as a Swift compiler failure.

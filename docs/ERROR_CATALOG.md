@@ -55,3 +55,4 @@
 | `ERR-PWA-002` | Remote/PWA | Path traversal attempt (`../`, `%2e%2e`, null byte) | Blocked by `CompanionPathJail` (HTTP `403`). |
 | `ERR-CI-001` | GitHub/CI | HTTP 403 `Write access to repository not granted` | Attach repo to Antigravity Project + verify GitHub App `Contents: Read & write` (see `RCA-001`). |
 | `ERR-CI-002` | Build | Missing `com.apple.developer.fskit.fsmodule` on ad-hoc build | Expected under \$0 strategy; main app builds cleanly without FSKit target embedded (`ADR-010`). |
+| `ERR-CI-003` | GitHub/CI | `macos-15` runner queued & cancelled before start | Free-tier macOS runner congestion (`RCA-006`); retry `workflow_dispatch` off-peak or run `./scripts/build-macos-adhoc.sh` on Mac. |

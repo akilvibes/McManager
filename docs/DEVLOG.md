@@ -187,3 +187,13 @@
   - **Tab Drag-Drop & Reorder + Quick Access Reorder:** Added `.dropDestination(for: URL.self)` on tabs, tab context menu (`Duplicate Tab`, `Move Tab Left/Right`, `Close Other Tabs`, `Close Tab`), and `.onMove` reorderable Quick Access bookmarks in `SidebarView`.
   - **Self-Contained Packaging:** Updated `scripts/build-macos-adhoc.sh` to bundle `ntfsprogs` + dylibs (`dylibbundler`) into `McManager.app/Contents/Resources/ntfsprogs/` and added manual `workflow_dispatch` `.github/workflows/release-adhoc.yml`.
 - **Note on CI Run `#52968926203`:** Both `macos-15` jobs were cancelled by GitHub's free runner queue timeout before execution; repo is ready for manual compile whenever convenient.
+
+---
+
+### Entry 017 — Daily Maintenance Sync (2027-01-01 09:00 IST)
+- **Date:** 2027-01-01 (IST)
+- **Coordinators:** Alex (Tech Lead) & Alexandria (PM / Devil's Advocate)
+- **Repo Health:** Clean working tree at `efcf940`; `scripts/static-audit.py` passes (**85 Swift files · 35,804 lines · 248 public types · 0 collisions · 0 issues**); 0 open issues or PRs on `akilvibes/McManager`.
+- **Docs Updated:** `TASK_SHEET.md` (`T-018`, `T-105` → `[!]`), `RCA_LOG.md` (`RCA-006` for `#52968926203` `macos-15` queue timeout), `ERROR_CATALOG.md` (`ERR-CI-003`), `DEVLOG.md` (Entry 017).
+- **Blockers:** No local Swift/Xcode on Ubuntu VM; owner freeing Mac disk space for Xcode; GitHub `macos-15` free runner queue timed out `#52968926203`.
+- **Next Action:** Run `./scripts/build-macos-adhoc.sh 0.5.0-beta` on Mac or trigger `Build McManager macOS App (Ad-Hoc $0)` off-peak via `workflow_dispatch`.
