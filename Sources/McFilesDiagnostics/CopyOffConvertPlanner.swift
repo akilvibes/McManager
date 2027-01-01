@@ -328,14 +328,14 @@ public enum FormatAdvisor {
                     caveats: caveats
                 )
             }
-            caveats.append("If you later plug into a Mac, McFiles can read it safely and offer zero-cost NTFS options or exFAT conversion.")
+            caveats.append("If you later plug into a Mac, McManager can read it safely and offer zero-cost NTFS options or exFAT conversion.")
             return FormatRecommendation(
                 recommendedFormat: .ntfs,
                 headline: "Use NTFS for Windows-only drives",
                 reason: "NTFS offers full Windows journaling, permissions, and large-file support.",
-                worksOnMac: "Read-Only natively (RW via McFiles NTFS backend)",
+                worksOnMac: "Read-Only natively (RW via McManager NTFS backend)",
                 worksOnWindows: "Read/Write (Native, Best)",
-                worksOnMobile: "Via McFiles Mac Companion",
+                worksOnMobile: "Via McManager Mac Companion",
                 caveats: caveats
             )
         }

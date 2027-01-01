@@ -261,7 +261,7 @@ public enum DiagnosticReportExporter {
         )
 
         var lines: [String] = []
-        lines.append("## McFiles Drive Doctor Report")
+        lines.append("## McManager Drive Doctor Report")
         if payload.anonymized {
             lines.append("> Anonymized report — serial numbers and user home paths have been redacted.")
         }

@@ -786,7 +786,7 @@ public enum LocalWebPWAAssets {
           <p>Scan the QR code shown in McManager on your Mac, or paste the pairing token below to browse and stream your drives over local Wi-Fi.</p>
           <div id="pair-error" class="error-banner hidden"></div>
           <form id="pair-form" style="display:flex;flex-direction:column;gap:10px;">
-            <input id="pair-token-input" class="pair-input" type="password" autocomplete="off" placeholder="Paste 64-character pairing token" required>
+            <input id="pair-token-input" class="pair-input" type="password" autocomplete="off" aria-label="Mac pairing token" placeholder="Paste 64-character pairing token" required>
             <button class="primary-btn" type="submit">Connect</button>
           </form>
           <p style="font-size:12px;color:var(--text-subtle);">Tip: Tap Share → Add to Home Screen in Safari for a zero-expiry app icon. Your token stays only in this session.</p>
@@ -817,7 +817,7 @@ public enum LocalWebPWAAssets {
           </div>
 
           <div class="filter-row">
-            <input id="search-input" class="search-input" type="search" placeholder="Filter this folder...">
+            <input id="search-input" class="search-input" type="search" aria-label="Filter this folder" placeholder="Filter this folder...">
             <select id="sort-select" class="sort-select" aria-label="Sort order">
               <option value="name:asc">Name (A-Z)</option>
               <option value="name:desc">Name (Z-A)</option>
@@ -1048,6 +1048,25 @@ public enum LocalWebPWAAssets {
             return res;
           }
 
+          async function parseJSONResponse(res, fallbackMsg) {
+            var text = await res.text();
+            var data = {};
+            if (text) {
+              try {
+                data = JSON.parse(text);
+              } catch (_) {
+                if (!res.ok) {
+                  throw new Error(fallbackMsg + " (HTTP " + res.status + ")");
+                }
+                throw new Error(fallbackMsg);
+              }
+            }
+            if (!res.ok) {
+              throw new Error((data && data.error) || fallbackMsg + " (HTTP " + res.status + ")");
+            }
+            return data;
+          }
+
           function formatBytes(bytes) {
             if (typeof bytes !== "number" || !isFinite(bytes) || bytes < 0) return "--";
             if (bytes === 0) return "0 B";
@@ -1089,7 +1108,10 @@ public enum LocalWebPWAAssets {
             state.volumes.forEach(function (vol) {
               var btn = document.createElement("button");
               btn.type = "button";
-              btn.className = "volume-chip" + (vol.id === state.volumeId ? " active" : "");
+              var isSelected = vol.id === state.volumeId;
+              btn.className = "volume-chip" + (isSelected ? " active" : "");
+              btn.setAttribute("role", "tab");
+              btn.setAttribute("aria-selected", isSelected ? "true" : "false");
 
               var top = document.createElement("div");
               top.className = "volume-chip-top";
@@ -1320,6 +1342,7 @@ public enum LocalWebPWAAssets {
                 dlBtn.href = downloadURLFor(entry, false);
                 dlBtn.setAttribute("download", entry.name);
                 dlBtn.title = "Download";
+                dlBtn.setAttribute("aria-label", "Download " + entry.name);
                 dlBtn.textContent = "↓";
                 dlBtn.style.textDecoration = "none";
                 dlBtn.addEventListener("click", function (ev) { ev.stopPropagation(); });
@@ -1331,6 +1354,7 @@ public enum LocalWebPWAAssets {
                 renBtn.type = "button";
                 renBtn.className = "mini-btn";
                 renBtn.title = "Rename";
+                renBtn.setAttribute("aria-label", "Rename " + entry.name);
                 renBtn.textContent = "✎";
                 renBtn.addEventListener("click", function (ev) {
                   ev.stopPropagation();
@@ -1342,6 +1366,7 @@ public enum LocalWebPWAAssets {
                 delBtn.type = "button";
                 delBtn.className = "mini-btn danger";
                 delBtn.title = "Delete";
+                delBtn.setAttribute("aria-label", "Delete " + entry.name);
                 delBtn.textContent = "×";
                 delBtn.addEventListener("click", function (ev) {
                   ev.stopPropagation();
@@ -1370,10 +1395,7 @@ public enum LocalWebPWAAssets {
           async function loadVolumes() {
             showError("");
             var res = await apiFetch("/api/volumes");
-            var data = await res.json();
-            if (!res.ok) {
-              throw new Error(data.error || "Failed to load shared drives.");
-            }
+            var data = await parseJSONResponse(res, "Failed to load shared drives.");
             if (data.hostName) {
               el.hostTitle.textContent = data.hostName;
             }
@@ -1401,10 +1423,7 @@ public enum LocalWebPWAAssets {
                 hidden: state.showHidden ? "1" : "0"
               });
               var res = await apiFetch("/api/list?" + query);
-              var data = await res.json();
-              if (!res.ok) {
-                throw new Error(data.error || "Could not read folder.");
-              }
+              var data = await parseJSONResponse(res, "Could not read folder.");
               state.entries = data.entries || [];
               renderEntries();
             } catch (err) {

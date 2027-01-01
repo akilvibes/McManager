@@ -92,7 +92,7 @@ public enum MTPConflictDoctor: Sendable {
     public static let ptpCameradRestartCommand = MTPCommandDescriptor(
         executablePath: "/usr/bin/pkill",
         arguments: ["-x", "ptpcamerad"],
-        description: "Stops macOS's ptpcamerad background process so McFiles can claim the Android USB interface. macOS restarts ptpcamerad automatically the next time a camera is attached.",
+        description: "Stops macOS's ptpcamerad background process so McManager can claim the Android USB interface. macOS restarts ptpcamerad automatically the next time a camera is attached.",
         requiresUserConsent: true
     )
 
@@ -114,7 +114,7 @@ public enum MTPConflictDoctor: Sendable {
             processName: "ptpcamerad",
             displayName: "macOS Camera Daemon (ptpcamerad)",
             reason: "macOS launches ptpcamerad automatically when a phone or camera is plugged in, blocking MTP helpers from claiming the USB interface.",
-            suggestedAction: "Run the opt-in command `pkill -x ptpcamerad` (with your confirmation), then click Retry in McFiles.",
+            suggestedAction: "Run the opt-in command `pkill -x ptpcamerad` (with your confirmation), then click Retry in McManager.",
             optInCommand: ptpCameradRestartCommand
         ),
         MTPConflictProcess(
@@ -211,7 +211,7 @@ public enum MTPConflictDoctor: Sendable {
         case .deviceLocked:
             return [
                 "Wake and unlock the phone or tablet screen.",
-                "Leave the screen unlocked while McFiles loads folders and starts transfers.",
+                "Leave the screen unlocked while McManager loads folders and starts transfers.",
                 "If it locks quickly, temporarily increase the screen timeout in device Display settings and retry."
             ]
 
@@ -220,7 +220,7 @@ public enum MTPConflictDoctor: Sendable {
                 "Unlock your Android device.",
                 "Swipe down the notification shade and tap the USB notification (often labeled \"Charging this device via USB\").",
                 "Select \"File Transfer\" or \"MTP\" (on some phones, \"Transferring files / Android Auto\").",
-                "Return to McFiles and click Retry."
+                "Return to McManager and click Retry."
             ]
 
         case .usbInterfaceBusy(let holders):
@@ -249,7 +249,7 @@ public enum MTPConflictDoctor: Sendable {
         case .helperNotInstalled:
             return [
                 "McManager keeps its native Swift UI lightweight ($0, zero Electron) by isolating MTP in a small external helper binary.",
-                "Install the open-source go-mtpx / Kalam MTP helper binary into /opt/homebrew/bin/go-mtpx or configure its path in McFiles settings.",
+                "Install the open-source go-mtpx / Kalam MTP helper binary into /opt/homebrew/bin/go-mtpx or configure its path in McManager settings.",
                 "Optional $0 alternative: install Android Platform Tools (`brew install android-platform-tools`) and switch to ADB mode (USB or Wi-Fi) with USB Debugging enabled."
             ]
 

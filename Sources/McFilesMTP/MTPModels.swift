@@ -174,7 +174,7 @@ public enum MTPError: Error, Sendable, Equatable, LocalizedError {
         case .chargeOnlyCableSuspected:
             return "No data connection detected. You may be using a charge-only USB cable or a faulty port."
         case .helperNotInstalled:
-            return "The lightweight MTP helper (go-mtpx / Kalam) is not installed. McFiles uses an isolated, $0 open-source helper instead of Electron."
+            return "The lightweight MTP helper (go-mtpx / Kalam) is not installed. McManager uses an isolated, $0 open-source helper instead of Electron."
         case .disconnectedMidTransfer:
             return "The device disconnected during the transfer. Keep the screen awake, check the cable, and retry."
         case .unsupportedOperation:

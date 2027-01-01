@@ -130,11 +130,11 @@ public struct DriveDoctorSheet: View {
                         Text("Built-In NTFS Read/Write:")
                             .font(.caption.weight(.semibold))
                         if ntfs.ntfs3gPath != nil || !ntfs.ntfsProgsAvailable.isEmpty {
-                            Text("✓ Built-in user-space NTFS engine active — McFiles can write, rename, and delete files on this drive.")
+                            Text("✓ Built-in user-space NTFS engine active — McManager can write, rename, and delete files on this drive.")
                                 .font(.caption2)
                                 .foregroundStyle(.green)
                         } else {
-                            Text("Bundle `ntfsprogs` during the macOS app build for zero-install NTFS writes inside McFiles, or use Copy-Off & Convert to exFAT for permanent native Mac + Windows RW.")
+                            Text("Bundle `ntfsprogs` during the macOS app build for zero-install NTFS writes inside McManager, or use Copy-Off & Convert to exFAT for permanent native Mac + Windows RW.")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }

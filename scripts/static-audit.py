@@ -68,12 +68,27 @@ def main() -> int:
                     if forbidden in text:
                         issues.append(f"LAYER LEAK ({forbidden}) IN {rel}")
 
+        if rel.startswith(("Sources/", "Apps/")):
+            for lineno, line in enumerate(lines, 1):
+                stripped = line.strip()
+                if stripped.startswith("//") or stripped.startswith("*"):
+                    continue
+                for m in re.finditer(r'"([^"]*McFiles[^"]*)"', line):
+                    val = m.group(1)
+                    if any(x in val for x in ("_mcfiles", "io.mcfiles", "McFilesMac", "McFilesiOS", "mcfiles-")):
+                        continue
+                    issues.append(f"BRANDING DRIFT {rel}:{lineno}: {val}")
+
+        if rel.startswith("Tests/"):
+            if "import XCTest" not in text and "import Testing" not in text:
+                issues.append(f"TEST FILE MISSING XCTest/Testing IMPORT: {rel}")
+
     collisions = {k: v for k, v in public_types.items() if len(set(v)) > 1}
     for name, mods in sorted(collisions.items()):
         issues.append(f"CROSS-MODULE TYPE COLLISION: {name} -> {mods}")
 
     print(
-        f"McFiles static audit: {len(swift_files)} Swift files, "
+        f"McManager static audit: {len(swift_files)} Swift files, "
         f"{total_lines:,} lines, {len(public_types)} public types, "
         f"{len(collisions)} collisions, {len(issues)} issues"
     )

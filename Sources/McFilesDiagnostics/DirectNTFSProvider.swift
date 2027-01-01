@@ -26,7 +26,7 @@ public enum NTFSBackendOption: String, Sendable, Codable, Equatable, CaseIterabl
     public var detail: String {
         switch self {
         case .freePreSignedFSKit:
-            return "Coexists with a free, already-signed FSKit extension for native Finder/McFiles read-write with zero SIP changes."
+            return "Coexists with a free, already-signed FSKit extension for native Finder/McManager read-write with zero SIP changes."
         case .directUserSpaceNTFS3G:
             return "Runs isolated GPL user-space tools in a separate process (ADR-002). No FSKit certificate, no kext, and no SIP downgrade."
         case .copyOffConvertExFAT:
@@ -221,7 +221,7 @@ public struct WindowsRemediationStep: Identifiable, Sendable, Codable, Equatable
 /// Plain-English 3-step remediation guide for hibernated or dirty NTFS drives.
 public enum WindowsFastStartupGuide {
     public static let title = "Fix NTFS Drive on Windows (3 Steps)"
-    public static let summary = "Windows Fast Startup, hibernation, or an unsafe unplug leaves a dirty flag on NTFS drives. McFiles keeps them Read-Only until Windows closes the volume cleanly."
+    public static let summary = "Windows Fast Startup, hibernation, or an unsafe unplug leaves a dirty flag on NTFS drives. McManager keeps them Read-Only until Windows closes the volume cleanly."
 
     public static let steps: [WindowsRemediationStep] = [
         WindowsRemediationStep(

@@ -353,7 +353,7 @@ public final class HardwareDiagnosticsCoordinator {
         #else
         let fallback = MTPConflictReport(
             conflicts: [],
-            summary: "Process conflict scanning runs on macOS. On iPhone/iPad, use McFiles Mac Companion or the Files app.",
+            summary: "Process conflict scanning runs on macOS. On iPhone/iPad, use McManager Mac Companion or the Files app.",
             steps: [
                 "On macOS, open Drive Doctor / Android Devices to check for ptpcamerad, Photos, or Image Capture.",
                 "Confirm your USB-C cable supports data transfer and the device is unlocked."

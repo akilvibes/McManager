@@ -581,4 +581,19 @@ struct McFilesMTPTests {
             ADBProvider.mapADBError(exitCode: 1, stderr: "ls: /sdcard/nope: No such file or directory") == .pathNotFound("ls: /sdcard/nope: No such file or directory")
         )
     }
+
+    @Test("MTPConflictDoctor and MTPError use McManager branding consistently")
+    func mcmManagerBrandingConsistency() {
+        let helperErrorText = MTPError.helperNotInstalled.localizedDescription
+        #expect(helperErrorText.contains("McManager"))
+        #expect(!helperErrorText.contains("McFiles"))
+
+        let cmdDescription = MTPConflictDoctor.ptpCameradRestartCommand.description
+        #expect(cmdDescription.contains("McManager"))
+        #expect(!cmdDescription.contains("McFiles"))
+
+        let lockedSteps = MTPConflictDoctor.troubleshootingSteps(for: .deviceLocked).joined(separator: " ")
+        #expect(lockedSteps.contains("McManager"))
+        #expect(!lockedSteps.contains("McFiles"))
+    }
 }

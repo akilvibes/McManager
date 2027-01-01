@@ -523,4 +523,18 @@ struct McFilesRemoteTests {
             try RemoteConnectionConfig.parse(url: gopherURL)
         }
     }
+
+    @Test("LocalWebPWAAssets includes accessibility labels, ARIA tabs, and safe JSON error handling")
+    func pwaAccessibilityAndErrorHandling() {
+        let html = LocalWebPWAAssets.indexHTML
+        #expect(html.contains("McManager Web Explorer"))
+        #expect(html.contains("aria-label=\"Mac pairing token\""))
+        #expect(html.contains("aria-label=\"Filter this folder\""))
+        #expect(html.contains("role=\"tab\""))
+        #expect(html.contains("aria-selected"))
+        #expect(html.contains("aria-label\", \"Download \""))
+        #expect(html.contains("aria-label\", \"Rename \""))
+        #expect(html.contains("aria-label\", \"Delete \""))
+        #expect(html.contains("parseJSONResponse"))
+    }
 }
